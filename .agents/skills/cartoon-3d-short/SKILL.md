@@ -40,8 +40,14 @@ User rules that apply:
    - **Callback twist:** the ending.
    - Never describe on screen what the viewer already sees.
 3. **Voice.** Record or generate `voice.wav`, then make its word timings `words.json` (any speech-to-text with word times).
-   - Put them in the project folder, e.g. `~/bridge-short/voice/`.
-   - Hand-fix the word timings. Everything is timed to words.json.
+   - For local narration, save a JSON script at `voice/script.json` with `segments`, each containing one short sentence in `text` and optional `say` (alternate spoken wording/pronunciation). Run `node scripts/voice.mjs voice/script.json [kokoro-voice]`; it writes `voice.wav` (48 kHz mono) and `words.json` in the same folder using Kokoro TTS and local Whisper.
+   - If the skill includes `references/voices/voice1.mp3`, use it as the default narrator reference: run `node scripts/voice.mjs voice/script.json --reference <skill-root>/references/voices/voice1.mp3`. Reference mode uses local Chatterbox-Turbo voice cloning and Whisper alignment; it does not upload the sample. Use only a voice the user owns or has permission to reproduce.
+   - Reference mode needs Python 3.11 with `chatterbox-tts`, PyTorch, torchaudio, and ffmpeg in a separate environment. Set `VOICE_PYTHON` to that environment's Python executable when it is not the system default. If the reference model or dependencies are unavailable, report the blocker and ask before falling back to Kokoro's male `am_michael` preset.
+   - Without a supplied reference, default to the male Kokoro voice `am_michael` (not `af_heart`); an explicitly requested Kokoro voice may override it.
+   - The first run downloads the selected speech model and Whisper model. Install ffmpeg and run the command from the project root.
+   - Treat the generated transcript and timings as a draft: the helper warns if the transcript differs from the requested speech, but always hand-check pronunciation and every word boundary before animating.
+   - Recording your own voice and aligning it with another speech-to-text tool remains supported. Put audio and timings in the project folder, e.g. `~/bridge-short/voice/`.
+   - Everything is timed to words.json.
 4. **Shot plan** in `story.ts`: copy `templates/bridge/` (the final bridge source, same as `src/videos/bridge/` of your Remotion project) to `src/videos/<name>/`, register a new composition next to `BridgeShort` in `src/Root.tsx`, and rename it.
    - `SHOTS`: id, a/b frames, light day/golden, crowd mode, `tau` story time.
    - `XFADE`: crossfades at place/time changes.
@@ -68,8 +74,9 @@ User rules that apply:
    - Event table → synthesized SFX plus an original score ducked under the voice.
    - Output: mix.wav (48 kHz, exact length), stems and cues.md.
    - Lock the picture's time constants before the sound is made. Any later timing change means re-running the sound.
-9. **Look checks.** Run `node scripts/bridge-stills.mjs out/<name>/x_ 100,400 0.5`.
-   - Set `BRIDGE_ENTRY=src/sandboxes/<n>/index.tsx` to render a sandbox copy.
+9. **Look checks.** Run `node scripts/stills.mjs <Comp> out/<name>/x_ 100,400 0.5` to render several frames from any composition in one bundle.
+   - Set `REMOTION_ENTRY=src/sandboxes/<n>/index.tsx` to render a sandbox copy instead of the main project entry. `node scripts/bridge-stills.mjs out/<name>/x_ 100,400 0.5` remains available for `BridgeShort` sandboxes.
+   - Set `REMOTION_TMP` to a folder on a drive with enough free space before rendering; set `CHROME_PATH` to use an installed browser instead of Remotion's managed browser.
    - Make side-by-sides against reference frames with `python scripts/sbs_sheet.py out.jpg --ours ... --ref ...`.
    - Send them to an Opus max verifier: 1-3 images, a ≤200-word verdict.
 10. **Final render.**

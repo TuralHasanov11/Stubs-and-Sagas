@@ -49,9 +49,9 @@ The intended animation quality is higher than that of the short stickman mytholo
 
 ## Video format and distribution
 
-The primary format will be long-form YouTube videos, typically around eight minutes.
+The primary format will be short  YouTube videos, typically around 1 minute in length.
 
-Shorts will be extracted from the long-form videos. The aim is for Shorts to attract viewers to the full videos.
+Long videos will be formed by combining several short videos. The aim is for Shorts to attract viewers to the full videos.
 
 ## Languages
 
