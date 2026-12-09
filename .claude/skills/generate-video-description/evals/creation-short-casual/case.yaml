@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: creation-short-casual
+expected_outcome: |
+  Short YouTube descriptions in English, German, Russian and Turkish for the creation Short,
+  with a hook line, a short teaser, a Saga Minutes subscribe line and Instagram/TikTok placeholders.
+  No story facts beyond SCRIPT.md, and the final joke is not spoiled.
