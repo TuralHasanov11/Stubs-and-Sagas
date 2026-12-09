@@ -6,16 +6,19 @@ description: Make a ~55-70 s vertical cartoon story short in the "2D characters 
 # Cartoon 3D story short (three.js + Remotion)
 
 Proven example: **The Bridge That Fell for a Song**. It is an original 67 s short about the 1831 Broughton bridge and 74 soldiers marching in step.
+
 - Code: `src/videos/bridge/` of your Remotion project (composition `BridgeShort`, 1080x1920, 30 fps).
 - Script, voice and sound: `~/bridge-short/`.
 - Style research: `references/`.
 
 The style reference is a channel studied privately (`references/`: STYLE_BIBLE.md, reports/*.md, frames/).
+
 - Those videos are private study material. Never upload, publish or send them.
 - Never copy their scripts, characters or shots. Story, characters and voice are always OUR OWN.
 - Never say the channel's name in a voice-over or description.
 
 User rules that apply:
+
 - No captions or labels in the video.
 - English only.
 - Voice: one steady tone.
@@ -27,9 +30,10 @@ User rules that apply:
 - "Just do it" once the script is approved.
 
 ## Pipeline
+
 1. **Topic and facts.** Pick one surprising true story with a physical cause and effect (it should be visual), plus a simple everyday analogy that explains it.
    - Write the facts with their source at the top of `SCRIPT.md`.
-2. **Script** (~3.7 words/s, 55-70 s). Beat formula from the bridge short:
+2. **Script** (word budget first: 150-190 words for 55-70 s, about 2.7-2.9 words/s, 165-175 wpm). Count the words before any voice is generated; if the draft is over budget, cut words, never plan to speed the voice up. The Greek creation short (2026-12-09) shipped at 268 words squeezed to 71 s with a 1.5x speed-up and the narration felt rushed. Beat formula from the bridge short:
    - **Hook:** the absurd fact in one line ("Seventy-four soldiers knocked down an iron bridge just by walking across it.").
    - **Setting:** year, place, pride.
    - **Action:** escalation over three or four beats, each a little bigger.
@@ -46,6 +50,11 @@ User rules that apply:
    - Without a supplied reference, default to the male Kokoro voice `am_michael` (not `af_heart`); an explicitly requested Kokoro voice may override it.
    - The first run downloads the selected speech model and Whisper model. Install ffmpeg and run the command from the project root.
    - Treat the generated transcript and timings as a draft: the helper warns if the transcript differs from the requested speech, but always hand-check pronunciation and every word boundary before animating.
+   - **Pacing rules for the voice:**
+     - Chatterbox: keep `exaggeration` at 0.5 or below for the one steady tone (higher speeds speech up). Lower `cfg_weight` to about 0.3 for slower, more deliberate delivery. These are the README's own tips (github.com/resemble-ai/chatterbox).
+     - After generation, trim pauses (keep at most 0.16 s inside a sentence and 0.24 s between sentences), then stretch with ffmpeg `rubberband` (pitch kept). Never go above **1.15x**. If the result is still over 70 s, go back to the script and cut words.
+     - Measure the final rate: words / seconds of speech must be 2.6-3.0. Report it in SCRIPT.md.
+     - Respell hard names in `say` (e.g. Guy-uh, Your-uh-nus, Ree-uh, Crow-nus). Then list every proper-noun timestamp and ask the user to listen to those before the final render (a small local Whisper mishears names, so it cannot confirm them alone).
    - Recording your own voice and aligning it with another speech-to-text tool remains supported. Put audio and timings in the project folder, e.g. `~/bridge-short/voice/`.
    - Everything is timed to words.json.
 4. **Shot plan** in `story.ts`: copy `templates/bridge/` (the final bridge source, same as `src/videos/bridge/` of your Remotion project) to `src/videos/<name>/`, register a new composition next to `BridgeShort` in `src/Root.tsx`, and rename it.
@@ -65,6 +74,9 @@ User rules that apply:
    - `world.ts`: sky shader, fog = horizon colour, river, per-frame posing, sun frozen per shot and camera-relative.
 6. **Characters.**
    - `toon.ts`: the Canvas2D `Pen` drawing API, 600x1000 design canvas, soles at y = 975, bean heads, stick limbs, plum variable-width outline, face library.
+   - **One source of truth for the head.** `frontFrame(outfit, opts)` in toon.ts returns where `bodyFront` really draws the head and body: chin, head centre, crown, hips, body angle and the head's Pen rotation. These depend on mode (sit lowers the head by about 1.1 head-heights), tilt, headTilt, walk bob and the per-seed head size. `bodyFront` returns the same frame. Every overlay drawn after the body (beard, moustache, crown, laurel, helmet, flowers, cyclops eye, cheeks, gulp mouth, necklace) must use that frame and set `p.rot = frame.rot` first. Never anchor overlays to a standing-pose guess such as `headAt()` alone: in the Greek creation short that drew sitting Cronus's beard upside down above his head. Body overlays (belly, capes, extra arms, chains) use the body rotation about the hips. Reference implementation: `src/videos/creation/toon.ts` and `figures.ts` (`drawFigure`).
+   - **Cast sheet before every final render.** Keep a `CastSheet.tsx` composition (see `src/videos/creation/CastSheet.tsx`) that draws every role in every pose family the film uses (stand, sit, tilt, gulp/cheeks, holding props) with the same `drawFigure`. Render it with `npx remotion still src/index.ts <Name>Cast out/<name>/cast_sheet.png`, look at every cell, and compare with the previous sheet after any change to toon.ts or the figure code. A character must look the same (outfit, hair, beard, crown, colours, proportions) in every cell.
+   - Also check every shot where a character sits, leans or appears in a new pose: one still per such shot, looked at closely.
    - `cast.ts`: camera-facing billboards, crowds, effect cards, blinks, walk cycles. All billboards go on the `NOINK` layer.
    - `cardshade.ts`: cards lit by the scene light, no emissive.
 7. **Post** (`Bridge.tsx` + `ink.ts` + `lensblur.ts` + `grade.ts`).
@@ -81,15 +93,20 @@ User rules that apply:
    - Send them to an Opus max verifier: 1-3 images, a ≤200-word verdict.
 10. **Final render.**
     - `npx remotion render src/index.ts <Comp> out/<name>/video.mp4 --codec h264 --crf 16 --scale 1.3333`
+    - Always `--concurrency=1`. With concurrency 2, frames render out of order inside one browser tab and the three.js scene showed the wrong camera on about 260 frames of the Greek creation short. To go faster, run several separate render processes over different `--frames` ranges (each at concurrency 1) and join them.
+    - If the stitcher fails with a non-integer height (1920 x 1.3333 = 2559.94), render an image sequence instead (`--sequence --image-format=jpeg --jpeg-quality=95`), then encode with ffmpeg (`-framerate 30 -c:v libx264 -crf 16 -pix_fmt yuv420p`). Check that every frame is 1440x2560 and none is missing before encoding.
     - Mux with `-map 0:v:0 -map 1:a:0` (Remotion writes a silent audio track).
     - QA: `python scripts/short_qa.py final.mp4 out/<name>/qa shots.json` checks every frame for black, white, frozen and pop frames, plus loudness and sheets.
     - Fix anything it finds, then run a deep Opus audit.
+    - QA lists only the first 40 pop frames. Also run an isolated-glitch check: a frame that differs a lot from both neighbours while the neighbours match each other is a render glitch, not animation. Re-render those ranges at concurrency 1.
 11. **Deliver.** SendUserFile the final mp4, update memory, write notes.
 
 ## Final look values (bridge after 4 verifier rounds; all in `templates/bridge/`)
+
 Start every new short from `templates/bridge/` (copy to `src/videos/<name>/`): the look lives in these values, the
 story lives in story.ts / build.ts layout / cast.ts roles. Opus max scores at the end: colour day 7, golden 5-6,
 lighting 5-6, ink 6, textures 5-6, characters 7, depth 6-7, composition 6-7 (from 5/3/4/5/4/7/4/6 at the start).
+
 - **Light presets** (`lights.ts`, sun camera-relative and frozen per shot):
   - day: az 75 / el 48, lit [1.58,1.5,1.33], shade [.30,.29,.36], lift [.05,.06,.11] (cool tint ONLY in shade), sky
     top #3e7fd2 → horizon #b8d0ec, fog = horizon, 25→300 m, uSat 1.08, ~15 % blue haze past 60 m.
@@ -111,6 +128,7 @@ lighting 5-6, ink 6, textures 5-6, characters 7, depth 6-7, composition 6-7 (fro
   flip kicks decaying over 7 f on impacts, 4-4.6° rolls, foreground props (`FOREGROUND`) in ~1/3 of shots.
 
 ## Look targets (measured from the reference; see references/reports/)
+
 - **Ink:**
   - World lines: about 3 px at 1080 wide, near-black #0b0a0c, nearly constant with distance. Silhouettes, depth jumps and normal creases only. No line on wall/floor joins or the horizon. Character cards are never outlined by the world ink.
   - Character ink: dark plum #201628-#2f1d28, thicker on the bottom/shadow side.
@@ -135,6 +153,7 @@ lighting 5-6, ink 6, textures 5-6, characters 7, depth 6-7, composition 6-7 (fro
   - Blinks every 0.5-2.3 s, lasting 4 f.
 
 ## Look-match loop (how the bridge look was reached; reuse for any "make it look like X" pass)
+
 1. **Measure the reference first.** One analysis agent per topic (motion, depth, textures, characters, lighting, outlines, grade), each writing numbers, not adjectives, to `references/reports/<topic>.md`. Shared brief: `compare/CONTEXT.md`. Reports are the source of truth for every agent after.
 2. **Sandboxes, one owner per file.** Copy the project folder to `src/videos/<name>_{cam,world,mat,char,post}` with entries `src/sandboxes/<n>/index.tsx` (same `index.tsx` as main, only the import path changed). Ownership used for the bridge:
    - cam: story.ts (camera keys, cuts, kicks, DOF table, foreground props)
@@ -148,6 +167,7 @@ lighting 5-6, ink 6, textures 5-6, characters 7, depth 6-7, composition 6-7 (fro
 5. Contracts between owners live in exported constants (e.g. `NOINK` layer from ink.ts, `dofAt`/`FOREGROUND` from story.ts, `LIGHTS`/`LOOK` from lights.ts). Changing a contract means telling every owner that reads it.
 
 ## Gotchas
+
 - Kenney nature-kit materials are teal: recolour them by material name in build.ts.
 - Cameras end up inside houses: the sight-line culler in build.ts/world.ts removes anything blocking any camera ray.
 - Ink in the same merged effect pass as DOF gets overwritten. Ink must be its own pass before the blur.
@@ -161,6 +181,7 @@ lighting 5-6, ink 6, textures 5-6, characters 7, depth 6-7, composition 6-7 (fro
 - Film grain at 2.5 % made the 2K file 910 MB instead of ~250 MB and will turn to mush on YouTube; the reference has none. Keep it off.
 
 ## Readability traps the verifier caught (check every new prop/shot for these)
+
 - **A swing drawn as one rope that disappears behind the kid reads as a HANGING.** Always two ropes to a wide plank
   with the kid between them (`swingKid` in toon.ts), and a frame whose legs clear the arc (A-frame at each end).
 - Props or flotsam closer than ~2 m to a lens become huge cut-off blobs at the frame edge. When a camera moves, re-check
