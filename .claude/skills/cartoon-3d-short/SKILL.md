@@ -1,6 +1,6 @@
 ---
 name: cartoon-3d-short
-description: Make a ~55-70 s vertical cartoon story short in the "2D characters in a colourful 3D world" style (flat bean-head cartoon cards with ink outlines, painted 3D town/world with black ink lines, saturated sky, depth-of-field backgrounds, gliding cameras, voice narration, synthesized SFX + march-style music), rendered with three.js inside Remotion. Proven on "The Bridge That Fell for a Song" (2026-10-31). Use when the user asks for another video "like the bridge video", "like the soldiers/bridge short", "in that cartoon 3D style", a history/science story short with cartoon characters in 3D, or says "use the cartoon short skill".
+description: Make a vertical cartoon story short (as long as the story needs, under the 3-minute YouTube Shorts limit, with word-by-word English captions) in the "2D characters in a colourful 3D world" style (flat bean-head cartoon cards with ink outlines, painted 3D town/world with black ink lines, saturated sky, depth-of-field backgrounds, gliding cameras, voice narration, synthesized SFX + march-style music), rendered with three.js inside Remotion. Proven on "The Bridge That Fell for a Song" (2026-10-31). Use when the user asks for another video "like the bridge video", "like the soldiers/bridge short", "in that cartoon 3D style", a history/science story short with cartoon characters in 3D, or says "use the cartoon short skill".
 ---
 
 # Cartoon 3D story short (three.js + Remotion)
@@ -16,8 +16,10 @@ The style reference is a channel studied privately (`references/`: STYLE_BIBLE.m
 - Never say the channel's name in a voice-over or description.
 
 User rules that apply:
-- No captions or labels in the video.
-- English only.
+- Word-by-word captions in the reference style, always in English (see step 9). Dubbed versions (German, Russian, Turkish) keep the same English captions. No other labels or on-screen text.
+- The narration is recorded in English. Dubs come later and reuse the English captions.
+- Length follows the story. A Short may run past 80 s, but must stay under YouTube's 3-minute Shorts limit (aim for at most 170 s to leave a margin).
+- Never speed up the voice or squeeze its pauses to hit a length. If the story runs too long, cut lines from the script.
 - Voice: one steady tone.
 - Jokes are researched real facts.
 - Standard mix: music +3 dB, SFX -6 dB, voice unchanged.
@@ -29,7 +31,7 @@ User rules that apply:
 ## Pipeline
 1. **Topic and facts.** Pick one surprising true story with a physical cause and effect (it should be visual), plus a simple everyday analogy that explains it.
    - Write the facts with their source at the top of `SCRIPT.md`.
-2. **Script** (~3.7 words/s, 55-70 s). Beat formula from the bridge short:
+2. **Script** (natural speaking pace; length set by the story, under 3 minutes). Beat formula from the bridge short:
    - **Hook:** the absurd fact in one line ("Seventy-four soldiers knocked down an iron bridge just by walking across it.").
    - **Setting:** year, place, pride.
    - **Action:** escalation over three or four beats, each a little bigger.
@@ -47,7 +49,8 @@ User rules that apply:
    - The first run downloads the selected speech model and Whisper model. Install ffmpeg and run the command from the project root.
    - Treat the generated transcript and timings as a draft: the helper warns if the transcript differs from the requested speech, but always hand-check pronunciation and every word boundary before animating.
    - Recording your own voice and aligning it with another speech-to-text tool remains supported. Put audio and timings in the project folder, e.g. `~/bridge-short/voice/`.
-   - Everything is timed to words.json.
+   - Everything is timed to words.json. It must come from the exact voice.wav that goes into the mix. If the voice is edited after alignment (trimmed, re-cut), run the alignment again on the edited file; old timings drift and the captions and shots go out of sync.
+   - Keep the voice at its natural speed. Never apply a tempo change (no rubberband/atempo speed-up).
 4. **Shot plan** in `story.ts`: copy `templates/bridge/` (the final bridge source, same as `src/videos/bridge/` of your Remotion project) to `src/videos/<name>/`, register a new composition next to `BridgeShort` in `src/Root.tsx`, and rename it.
    - `SHOTS`: id, a/b frames, light day/golden, crowd mode, `tau` story time.
    - `XFADE`: crossfades at place/time changes.
@@ -57,6 +60,7 @@ User rules that apply:
    - `DOF`/`dofAt`: lens blur per beat.
    - `FOREGROUND`: near framing props.
    - Every visual reaction lands 0-3 frames before its word.
+   - Keep the caption band (about 64-76 % of the frame height) clear of the key action, such as a prop being handed over or a face reacting. Characters' lower bodies may sit behind it, as in the reference.
 5. **World.**
    - `lights.ts`: LIGHTS plus the LOOK sky/river/cloud palette per light.
    - `shade.ts`: two-tone shading and `untone()`.
@@ -74,17 +78,25 @@ User rules that apply:
    - Event table → synthesized SFX plus an original score ducked under the voice.
    - Output: mix.wav (48 kHz, exact length), stems and cues.md.
    - Lock the picture's time constants before the sound is made. Any later timing change means re-running the sound.
-9. **Look checks.** Run `node scripts/stills.mjs <Comp> out/<name>/x_ 100,400 0.5` to render several frames from any composition in one bundle.
+9. **Captions** (`Captions.tsx`, an overlay above the 3D canvas, so ink, lens blur and grade never touch it).
+   - Source: words.json of the final voice. Show the words exactly as spoken in the script, with the script's spelling and capitals.
+   - Style, from the reference frames: one word at a time, white (#FFFFFF), bold heavy sans-serif, thin black outline, no box or shadow, centred horizontally, text centre at about 70 % of the frame height, letters about 3.5 % of the frame height tall. The reference measures the caption at rows 662-694 of 960 and 874-934 of 1280.
+   - Timing: each word appears on its start frame and stays until the next word starts (hard swap, no fade, no pop animation). Hold the last word until the voice ends.
+   - Words shorter than 6 frames (0.2 s), usually "a", "of", "to", "the": join them with the next word, so 2-3 words show together. Never show more than 3 words at once.
+   - Keep punctuation off, except apostrophes and question marks.
+   - Every pixel size scales with output height / 1920, like the post effects.
+   - Check: render stills at 3-4 caption changes and compare them with `references/frames/` in a side-by-side sheet.
+10. **Look checks.** Run `node scripts/stills.mjs <Comp> out/<name>/x_ 100,400 0.5` to render several frames from any composition in one bundle.
    - Set `REMOTION_ENTRY=src/sandboxes/<n>/index.tsx` to render a sandbox copy instead of the main project entry. `node scripts/bridge-stills.mjs out/<name>/x_ 100,400 0.5` remains available for `BridgeShort` sandboxes.
    - Set `REMOTION_TMP` to a folder on a drive with enough free space before rendering; set `CHROME_PATH` to use an installed browser instead of Remotion's managed browser.
    - Make side-by-sides against reference frames with `python scripts/sbs_sheet.py out.jpg --ours ... --ref ...`.
    - Send them to an Opus max verifier: 1-3 images, a ≤200-word verdict.
-10. **Final render.**
+11. **Final render.**
     - `npx remotion render src/index.ts <Comp> out/<name>/video.mp4 --codec h264 --crf 16 --scale 1.3333`
     - Mux with `-map 0:v:0 -map 1:a:0` (Remotion writes a silent audio track).
     - QA: `python scripts/short_qa.py final.mp4 out/<name>/qa shots.json` checks every frame for black, white, frozen and pop frames, plus loudness and sheets.
     - Fix anything it finds, then run a deep Opus audit.
-11. **Deliver.** SendUserFile the final mp4, update memory, write notes.
+12. **Deliver.** SendUserFile the final mp4, update memory, write notes.
 
 ## Final look values (bridge after 4 verifier rounds; all in `templates/bridge/`)
 Start every new short from `templates/bridge/` (copy to `src/videos/<name>/`): the look lives in these values, the

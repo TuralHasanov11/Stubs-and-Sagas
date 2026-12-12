@@ -1,0 +1,382 @@
+// Our own Greek cast for the Prometheus short, built on the toon.ts construction (bean heads, stick limbs, plum
+// thick-thin ink, painted crescents, deadpan faces): Titans, gods, the first humans, animals, and the effect cards
+// (fire, fennel stalk, the two Mecone piles, eagle, lightning, chains, sparkles, hearts, smoke, moon).
+// Every drawing works in the 600 x 1000 body design space (soles at y = 975) or the 1000 x 1000 wide space.
+import { Pen, bodyFront, frontGeom, INK, Outfit, Expr, mul, shade, mix, fxBurst, fxPuff, fxStars } from "./toon";
+
+type P2 = [number, number];
+const rad = (d: number) => (d * Math.PI) / 180;
+const rnd = (seed: number, k: number) => { const x = Math.sin(seed * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+const ellPts = (cx: number, cy: number, rx: number, ry: number, a0 = 0, a1 = 360, n = 40): P2[] =>
+  Array.from({ length: n + 1 }, (_, i) => { const a = rad(a0 + ((a1 - a0) * i) / n); return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)] as P2; });
+
+// ---------------- cast ----------------
+export type Who = "prometheus" | "epimetheus" | "zeus" | "athena" | "hephaestus" | "heracles" | "pandora" | "human" | "clay";
+type Look = Outfit & { beard?: string; laurel?: boolean; helm?: boolean; lion?: boolean; loin?: string };
+const SANDAL = "#7a5434";
+export const LOOKS: Record<Who, Look> = {
+  // Forethought: a big Titan in a fire-red tunic with a gold belt, dark curls and beard
+  prometheus: { jacket: "#c4552f", pants: "#7a4a32", boots: SANDAL, skin: "#e9b386", hat: "hair", hair: "#3a2724", beard: "#3a2724", sash: "#e2b24c", build: "stout" },
+  // Afterthought: the younger brother, leaf-green tunic, ginger mop, no beard
+  epimetheus: { jacket: "#79ad48", pants: "#4f6b3a", boots: SANDAL, skin: "#f3c9a0", hat: "hair", hair: "#cc6b2c", sash: "#c9a15a" },
+  zeus: { jacket: "#f1ede2", pants: "#b9b2a2", boots: "#c8a14a", skin: "#efc39b", hat: "hair", hair: "#f4f2ec", beard: "#f4f2ec", laurel: true, sash: "#6c4ca8", build: "stout" },
+  athena: { jacket: "#4f72b8", pants: "#3c4a6e", boots: SANDAL, skin: "#f4cfae", hat: "hair", hair: "#4a2f2a", dress: "#4f72b8", helm: true },
+  hephaestus: { jacket: "#6e5a4c", pants: "#4c3e36", boots: "#3d2f2a", skin: "#c88a5e", hat: "hair", hair: "#2a1e1c", beard: "#2a1e1c", sash: "#8f5a32", build: "stout" },
+  heracles: { jacket: "#c79a4e", pants: "#7c5a34", boots: SANDAL, skin: "#dca275", hat: "hair", hair: "#3b2a22", beard: "#3b2a22", lion: true, build: "stout" },
+  pandora: { jacket: "#e7a3b9", pants: "#9a5a72", boots: "#c99a4a", skin: "#f6d3b4", hat: "hair", hair: "#e3b75e", dress: "#eea7bd" },
+  // the first men: bare, barefoot, a plain loincloth (Hesiod: women come later, with Pandora)
+  human: { jacket: "#f1c49b", pants: "#c48d66", boots: "#e8b48a", skin: "#f1c49b", hat: "hair", hair: "#4a3328", loin: "#a7835a" },
+  // a man still made of clay: one earthy colour, eyes shut
+  clay: { jacket: "#b9744a", pants: "#9a5e3c", boots: "#a8673f", skin: "#c27e51", hat: null, loin: "#a8673f" },
+};
+const HUMAN_SKINS = ["#f1c49b", "#e2a87a", "#c98d62", "#f4d1ae", "#b77a52"];
+const HUMAN_HAIR = ["#4a3328", "#2b1f1c", "#7a4a2a", "#3a2a22", "#1f1a18"];
+export const humanLook = (v: number): Look => ({ ...LOOKS.human, skin: HUMAN_SKINS[v % 5], jacket: HUMAN_SKINS[v % 5], boots: shade(HUMAN_SKINS[v % 5], 0.9), hair: HUMAN_HAIR[(v * 3) % 5] });
+
+export type Pose = {
+  expr?: Expr; mode?: "stand" | "stroll" | "sit"; phase?: number; facing?: -1 | 0 | 1; blink?: number; wave?: number; tilt?: number; headTilt?: number;
+  look?: number; light: number; seed: number;
+  /** what the raised (wave) or right hand holds */
+  hold?: "flame" | "stalk" | "sack" | "sackDown" | "hammer" | "spear" | "bow" | "jar" | "knife" | "clay" | "meat" | "finger" | "chiselDown" | null;
+  /** extra overlay at the face: sweat drop, hearts eyes, zzz */
+  extra?: "sweat" | "zzz" | "shiver" | null;
+};
+
+const beardOn = (p: Pen, o: Look, g: ReturnType<typeof frontGeom>, facing: number) => {
+  const { hc, H, HH, u } = g, a = H.a, b = H.b, cx = 300 + 5 * u * facing, col = o.beard!, mx = 300 + 8 * u * facing;
+  // full beard on the jaw: sideburns from the cheekbones, a rounded spade below the chin, the upper edge dipping under
+  // the mouth so the mouth (drawn by bodyFront) stays visible
+  const top = hc + 0.22 * b, bot = hc + b + 0.36 * HH, pts: P2[] = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20, ang = rad(180 - 180 * t), r = 1 - 0.08 * Math.sin(Math.PI * t);
+    pts.push([cx + Math.cos(ang) * 0.97 * a * r, top + Math.sin(Math.PI * t) ** 0.8 * (bot - top)]);
+  }
+  pts.push([cx + 0.72 * a, hc + 0.4 * b], [mx + 0.3 * a, hc + 0.66 * b], [mx, hc + 0.7 * b], [mx - 0.3 * a, hc + 0.66 * b], [cx - 0.72 * a, hc + 0.4 * b]);
+  p.shadedFill(pts, col, mul(col, [0.82, 0.8, 0.86]), rad(-120), a, 0.35);
+  p.poly(pts, null, 4.2 * u);
+  for (let i = 0; i < 4; i++) p.arc(cx + (i - 1.5) * 0.36 * a, hc + 0.95 * b + (i % 2) * 0.2 * b, 7 * u, 5 * u, 20, 160, 1.8 * u, mix(col, INK, 0.45));
+  // moustache: two tapered wings above the mouth
+  for (const s of [-1, 1]) {
+    const pa: P2 = [mx + s * 2 * u, hc + 0.3 * b], pb: P2 = [mx + s * 21 * u, hc + 0.42 * b];
+    const dx = pb[0] - pa[0], dy = pb[1] - pa[1], l = Math.hypot(dx, dy), nx = -dy / l, ny = dx / l, wa = 8 * u, wb = 3 * u;
+    const wing: P2[] = [[pa[0] + nx * wa / 2, pa[1] + ny * wa / 2], [pb[0] + nx * wb / 2, pb[1] + ny * wb / 2], [pb[0] - nx * wb / 2, pb[1] - ny * wb / 2], [pa[0] - nx * wa / 2, pa[1] - ny * wa / 2]];
+    p.poly(wing, col, 2.2 * u);
+  }
+};
+
+const laurelOn = (p: Pen, g: ReturnType<typeof frontGeom>) => {
+  const { hc, H, u } = g;
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
+    const ang = rad(-90 + s * (25 + i * 16)), r = H.a * 0.98;
+    const x = 300 + Math.cos(ang) * r, y = hc - 0.1 * H.b + Math.sin(ang) * H.b * 0.95;
+    p.ell(x, y, 10 * u, 5 * u, i % 2 ? "#e3b94a" : "#cfa23a", 1.6 * u, 0, 360, (ang * 180) / Math.PI + 90 * s);
+  }
+};
+
+const helmOn = (p: Pen, g: ReturnType<typeof frontGeom>, facing: number) => {
+  const { hc, H, HH, u } = g, a = H.a, b = H.b, BRONZE = "#d6a646";
+  // crest: red horsehair arc over the crown
+  const crest: P2[] = [];
+  for (let i = 0; i <= 20; i++) { const t = i / 20; crest.push([300 - 0.7 * a + 1.4 * a * t, hc - b - 0.28 * HH * Math.sin(Math.PI * t) - 10 * u]); }
+  for (let i = 20; i >= 0; i--) { const t = i / 20; crest.push([300 - 0.62 * a + 1.24 * a * t, hc - b + 4 * u - 0.12 * HH * Math.sin(Math.PI * t)]); }
+  p.shadedFill(crest, "#c4383a", "#8a2630", rad(-120), a, 0.3);
+  p.poly(crest, null, 3.6 * u);
+  // dome pushed up on the head (Athena's helmet worn raised), cheek guards left open
+  const dome = ellPts(300, hc - 0.45 * b, 1.02 * a, 0.62 * b, 180, 360);
+  dome.push([300 + 1.02 * a, hc - 0.2 * b], [300 - 1.02 * a, hc - 0.2 * b]);
+  p.shadedFill(dome, BRONZE, mul(BRONZE, [0.7, 0.66, 0.7]), rad(-120), a, 0.35);
+  p.poly(dome, null, 4 * u);
+  p.band([[300 - 1.0 * a, hc - 0.24 * b], [300 + 1.0 * a, hc - 0.24 * b]], "#b98a34", 5 * u, 1.5 * u);
+  p.stroke([[300 + 8 * u * facing, hc - 0.95 * b], [300 + 8 * u * facing, hc - 0.32 * b]], 2 * u, mix(BRONZE, INK, 0.4));
+};
+
+const lionOn = (p: Pen, g: ReturnType<typeof frontGeom>) => {
+  const { hc, H, HH, u, chin, Ta, tcx } = g, a = H.a, b = H.b, PELT = "#d09a48", MANE = "#a8682c";
+  // pelt over the shoulders (front paws knotted on the chest)
+  p.poly([[tcx - 1.2 * Ta, chin + 0.12 * HH], [tcx - 0.2 * Ta, chin + 0.42 * HH], [tcx + 0.2 * Ta, chin + 0.42 * HH], [tcx + 1.2 * Ta, chin + 0.12 * HH],
+    [tcx + 0.9 * Ta, chin - 0.02 * HH], [tcx - 0.9 * Ta, chin - 0.02 * HH]], PELT, 4 * u);
+  p.ell(tcx, chin + 0.4 * HH, 9 * u, 7 * u, shade(PELT, 0.85), 3 * u);
+  // the lion's head as a hood: mane fringe over the brow, ears, a snout peak
+  const hood = ellPts(300, hc - 0.38 * b, 1.12 * a, 0.72 * b, 180, 360);
+  hood.push([300 + 1.12 * a, hc + 0.1 * b], [300 + 0.95 * a, hc - 0.05 * b], [300 - 0.95 * a, hc - 0.05 * b], [300 - 1.12 * a, hc + 0.1 * b]);
+  p.shadedFill(hood, MANE, mul(MANE, [0.72, 0.68, 0.72]), rad(-120), a, 0.35);
+  p.poly(hood, null, 4 * u);
+  for (const s of [-1, 1]) p.ell(300 + s * 0.68 * a, hc - 0.98 * b, 13 * u, 15 * u, PELT, 3.5 * u);
+  p.poly([[300 - 0.35 * a, hc - 0.55 * b], [300 + 0.35 * a, hc - 0.55 * b], [300 + 0.22 * a, hc - 1.1 * b], [300 - 0.22 * a, hc - 1.1 * b]], PELT, 3.5 * u);
+  for (const s of [-1, 1]) p.dot(300 + s * 0.14 * a, hc - 0.92 * b, 3.5 * u);
+  for (let i = 0; i < 7; i++) p.arc(300 - 0.8 * a + i * 0.27 * a, hc - 0.08 * b, 9 * u, 8 * u, 10, 170, 3 * u, shade(MANE, 0.7));
+};
+
+const loinOn = (p: Pen, o: Look, g: ReturnType<typeof frontGeom>) => {
+  const { torsoBot, HH, Ta, tcx, u } = g, y = torsoBot - 0.1 * HH;
+  p.poly([[tcx - 0.98 * Ta, y - 0.1 * HH], [tcx + 0.98 * Ta, y - 0.1 * HH], [tcx + 0.8 * Ta, y + 0.16 * HH], [tcx, y + 0.24 * HH], [tcx - 0.8 * Ta, y + 0.16 * HH]], o.loin!, 3.5 * u);
+};
+
+/** held things, drawn at a hand point [hx, hy] in design units; u = 1 % of the head width */
+const holdAt = (p: Pen, what: NonNullable<Pose["hold"]>, hx: number, hy: number, u: number) => {
+  switch (what) {
+    case "flame": flameShape(p, hx, hy - 30 * u, 28 * u, 0); p.dot(hx, hy, 5.5 * u); break;
+    case "stalk": {
+      p.band([[hx - 8 * u, hy + 60 * u], [hx + 10 * u, hy - 120 * u]], "#7fa24a", 6 * u, 1.6 * u, "round");
+      for (const k of [0.25, 0.55, 0.8]) p.stroke([[hx - 8 * u + 18 * u * k, hy + 60 * u - 180 * u * k - 4 * u], [hx - 8 * u + 18 * u * k + 7 * u, hy + 60 * u - 180 * u * k - 4 * u]], 2 * u);
+      p.ell(hx + 10 * u, hy - 122 * u, 6 * u, 4 * u, "#ffb24a", 1.5 * u);
+      p.dot(hx, hy, 5.5 * u); break;
+    }
+    case "sack": case "sackDown": {
+      const down = what === "sackDown", sy = down ? hy + 10 * u : hy + 50 * u;
+      if (down) {
+        p.poly([[hx - 30 * u, hy], [hx + 30 * u, hy], [hx + 42 * u, hy - 62 * u], [hx - 42 * u, hy - 62 * u]], "#c9a46a", 3.5 * u);
+        p.ell(hx, hy - 64 * u, 42 * u, 9 * u, "#5a4026", 3 * u);
+      } else {
+        p.poly([[hx - 8 * u, hy], [hx + 8 * u, hy], [hx + 40 * u, sy + 30 * u], [hx + 30 * u, sy + 70 * u], [hx - 30 * u, sy + 70 * u], [hx - 40 * u, sy + 30 * u]], "#c9a46a", 3.5 * u);
+        p.stroke([[hx - 9 * u, hy + 8 * u], [hx + 9 * u, hy + 8 * u]], 3.5 * u, "#7a5434");
+      }
+      p.dot(hx, hy, 5.5 * u); break;
+    }
+    case "hammer":
+      p.band([[hx, hy + 14 * u], [hx, hy - 50 * u]], "#8a5a34", 5 * u, 1.5 * u, "round");
+      p.poly([[hx - 16 * u, hy - 66 * u], [hx + 22 * u, hy - 66 * u], [hx + 22 * u, hy - 46 * u], [hx - 16 * u, hy - 46 * u]], "#6c737c", 2.2 * u);
+      p.dot(hx, hy, 5.5 * u); break;
+    case "spear":
+      p.band([[hx, hy + 140 * u], [hx, hy - 170 * u]], "#8a6038", 4 * u, 1.4 * u, "round");
+      p.poly([[hx, hy - 205 * u], [hx + 9 * u, hy - 172 * u], [hx, hy - 165 * u], [hx - 9 * u, hy - 172 * u]], "#cfd3d8", 2 * u);
+      p.dot(hx, hy, 5.5 * u); break;
+    case "bow":
+      p.arc(hx - 12 * u, hy, 30 * u, 95 * u, -80, 80, 6 * u, "#8a5a34");
+      p.stroke([[hx - 7 * u, hy - 94 * u], [hx - 7 * u, hy + 94 * u]], 1.5 * u, "#efe6d2");
+      p.dot(hx, hy, 5.5 * u); break;
+    case "jar":
+      p.poly([[hx - 20 * u, hy - 8 * u], [hx + 20 * u, hy - 8 * u], [hx + 30 * u, hy + 30 * u], [hx + 18 * u, hy + 66 * u], [hx - 18 * u, hy + 66 * u], [hx - 30 * u, hy + 30 * u]], "#c98a4e", 3 * u);
+      p.band([[hx - 27 * u, hy + 26 * u], [hx + 27 * u, hy + 26 * u]], "#2a1e1c", 4 * u, 0);
+      p.ell(hx, hy - 10 * u, 16 * u, 5 * u, "#a8703c", 2.5 * u);
+      p.dot(hx, hy + 6 * u, 5.5 * u); break;
+    case "knife":
+      p.band([[hx, hy + 10 * u], [hx, hy - 12 * u]], "#5a3c26", 5 * u, 1.4 * u);
+      p.poly([[hx - 5 * u, hy - 12 * u], [hx + 5 * u, hy - 12 * u], [hx + 3 * u, hy - 58 * u], [hx - 6 * u, hy - 46 * u]], "#d4d8de", 2 * u);
+      p.dot(hx, hy, 5.5 * u); break;
+    case "clay":
+      p.ell(hx, hy - 6 * u, 20 * u, 15 * u, "#b9744a", 3 * u);
+      p.dot(hx, hy, 5.5 * u); break;
+    case "meat":
+      p.band([[hx - 4 * u, hy + 12 * u], [hx + 4 * u, hy - 70 * u]], "#c9a46a", 3 * u, 1.2 * u, "round");
+      for (const k of [0, 1, 2]) p.ell(hx + 2 * u + k * 0.5 * u, hy - 26 * u - k * 16 * u, 11 * u, 8 * u, k % 2 ? "#9c4a3a" : "#b8603e", 2.2 * u);
+      p.dot(hx, hy, 5.5 * u); break;
+    case "finger":
+      p.stroke([[hx, hy], [hx + 2 * u, hy - 18 * u]], 4.5 * u);
+      p.dot(hx, hy, 5.5 * u); break;
+    case "chiselDown": p.dot(hx, hy, 5.5 * u); break;
+  }
+};
+
+/** a whole character, front / 3-4 view, with this short's overlays */
+export const drawWho = (p: Pen, o: Look, s: Pose) => {
+  const facing = s.facing ?? 0, mode = s.mode ?? "stand";
+  const raise = s.hold === "flame" || s.hold === "stalk" || s.hold === "hammer" || s.hold === "spear" || s.hold === "finger" || s.hold === "meat" || s.hold === "knife" || s.hold === "bow";
+  const wave = s.wave ?? (raise ? (s.hold === "spear" || s.hold === "bow" ? 0.1 : 0.55) : s.hold === "sackDown" ? 0.95 : undefined);
+  const g = frontGeom(o, s.seed, facing, mode === "sit" ? "sit" : "stand");
+  bodyFront(p, o, { mode: mode === "sit" ? "sit" : mode, phase: s.phase ?? 0, expr: s.expr ?? "neutral", facing, blink: s.blink ?? 0, wave, tilt: s.tilt ?? 0,
+    headTilt: s.headTilt ?? 0, look: s.look ?? 0, light: s.light, seed: s.seed, lift: 40 });
+  if (o.loin && mode !== "sit") loinOn(p, o, g);
+  if (o.beard) beardOn(p, o, g, facing);
+  if (o.laurel) laurelOn(p, g);
+  if (o.helm) helmOn(p, g, facing);
+  if (o.lion) lionOn(p, g);
+  if (s.hold) {
+    const [hx, hy] = wave !== undefined ? g.waveHand(wave) : g.hangHand(1);
+    holdAt(p, s.hold, hx, hy, g.u);
+  }
+  if (s.extra === "sweat") p.ell(300 + 0.95 * g.H.a, g.hc - 0.5 * g.H.b, 3 * g.u, 5 * g.u, "#9fd4ff", 2 * g.u);
+  if (s.extra === "zzz") for (let i = 0; i < 3; i++) {
+    const x = 300 + g.H.a * (0.9 + 0.35 * i), y = g.hc - g.H.b * (0.9 + 0.5 * i), z = (10 + 4 * i) * g.u;
+    p.stroke([[x - z, y - z], [x + z, y - z], [x - z, y + z], [x + z, y + z]], 3 * g.u, "#3a3a6a");
+  }
+  if (s.extra === "shiver") for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const x = 300 + sd * (g.Ta * 1.6 + 8 * g.u), y = g.chin + 0.2 * g.HH + i * 22 * g.u;
+    p.stroke([[x, y], [x + sd * 9 * g.u, y + 4 * g.u], [x, y + 8 * g.u]], 2.4 * g.u, "#6aa2d8");
+  }
+  return g;
+};
+
+// ---------------- animals (wide 1000 x 1000 card, base at y = 975) ----------------
+const legs4 = (p: Pen, xs: number[], top: number, bot: number, w: number, col: string) => {
+  for (const x of xs) { p.stroke([[x, top], [x, bot]], w + 6, INK); p.stroke([[x, top], [x, bot]], w, col); }
+};
+export type Beast = "lion" | "sheep" | "bird" | "tortoise" | "ox" | "eagle";
+/** gifted: the lion has its claws (and mane), the sheep its fleece */
+export const drawBeast = (p: Pen, kind: Beast, s: { gifted?: boolean; light: number; blink?: number; flap?: number; happy?: boolean }) => {
+  const L = s.light, eye = (x: number, y: number, r = 7) => (s.blink && s.blink > 0.6 ? p.stroke([[x - r, y], [x + r, y]], 5) : p.ell(x, y, r * 0.75, r, INK, 0));
+  switch (kind) {
+    case "lion": {
+      const C = "#d6a24e";
+      legs4(p, [380, 440, 610, 670], 760, 960, 22, shade(C, 0.8));
+      if (s.gifted) for (const x of [380, 440, 610, 670]) for (const k of [-1, 0, 1]) p.poly([[x + k * 9 - 4, 962], [x + k * 9 + 4, 962], [x + k * 9 + 8, 980]], "#f4f0e6", 2.5);
+      else for (const x of [380, 440, 610, 670]) p.ell(x, 965, 16, 9, shade(C, 0.8), 4);
+      const body = ellPts(530, 740, 190, 95);
+      p.shadedFill(body, C, mul(C, [0.72, 0.68, 0.74]), L, 190, 0.35); p.poly(body, null, 9);
+      p.stroke([[715, 720], [790, 650], [815, 640]], 9, INK); p.ell(820, 636, 18, 14, "#8a5228", 5);
+      if (s.gifted) { const m = ellPts(330, 610, 135, 130); p.shadedFill(m, "#9a5a26", "#6e3e1e", L, 130, 0.35); p.poly(m, null, 9); }
+      const hd = ellPts(330, 615, 92, 86); p.shadedFill(hd, C, mul(C, [0.8, 0.76, 0.8]), L, 90, 0.35); p.poly(hd, null, 8);
+      for (const sd of [-1, 1]) p.ell(330 + sd * 64, 545, 20, 20, C, 6);
+      eye(298, 600); eye(362, 600);
+      p.poly([[315, 640], [345, 640], [330, 656]], "#4a2a2a", 3); p.arc(330, 668, 22, 10, 20, 160, 5);
+      break;
+    }
+    case "sheep": {
+      legs4(p, [400, 450, 590, 640], 790, 960, 16, "#3a2e2e");
+      if (s.gifted) {
+        for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; p.ell(520 + Math.cos(a) * 150, 740 + Math.sin(a) * 80, 62, 54, "#f7f3ea", 6); }
+        p.ell(520, 740, 165, 92, "#f7f3ea", 0);
+        for (let i = 0; i < 9; i++) p.arc(420 + (i % 5) * 50, 705 + Math.floor(i / 5) * 55, 18, 12, 200, 340, 3, "#c9c2b6");
+      } else {
+        const b = ellPts(520, 750, 150, 72); p.shadedFill(b, "#f2b9b0", "#d08f8a", L, 150, 0.35); p.poly(b, null, 8);
+        for (let i = 0; i < 4; i++) p.stroke([[470 + i * 30, 700], [478 + i * 30, 712]], 3, "#b77a74"); // goosebumps
+      }
+      const hd = ellPts(345, 690, 62, 70); p.shadedFill(hd, "#3d3232", "#241c1c", L, 66, 0.35); p.poly(hd, null, 7);
+      for (const sd of [-1, 1]) p.ell(345 + sd * 66, 668, 26, 12, "#3d3232", 6, 0, 360, sd * 18);
+      p.ell(322, 680, 10, 10, "#ffffff", 3); p.ell(368, 680, 10, 10, "#ffffff", 3); p.dot(324, 682, 4.5); p.dot(366, 682, 4.5);
+      if (!s.gifted) p.ell(400, 640, 7, 11, "#9fd4ff", 3);
+      break;
+    }
+    case "bird": {
+      const C = "#4f8fd6", f = s.flap ?? 0;
+      p.stroke([[495, 900], [495, 960]], 6); p.stroke([[525, 900], [525, 960]], 6);
+      const b = ellPts(510, 840, 70, 62); p.shadedFill(b, C, mul(C, [0.7, 0.72, 0.8]), L, 70, 0.35); p.poly(b, null, 7);
+      for (const sd of [-1, 1]) p.poly([[510 + sd * 50, 830], [510 + sd * 150, 790 - 70 * f], [510 + sd * 120, 850 - 20 * f]], shade(C, 0.85), 6);
+      p.poly([[560, 830], [600, 842], [560, 852]], "#f0b030", 4); eye(540, 820, 6);
+      break;
+    }
+    case "tortoise": {
+      legs4(p, [400, 460, 580, 640], 880, 960, 24, "#7d9a54");
+      const sh = ellPts(520, 880, 160, 95, 180, 360); sh.push([680, 900], [360, 900]);
+      p.shadedFill(sh, "#7a6a3a", "#55482a", L, 160, 0.35); p.poly(sh, null, 8);
+      for (const x of [450, 520, 590]) p.poly([[x - 30, 850], [x, 820], [x + 30, 850], [x, 880]], null, 4);
+      const hd = ellPts(330, 880, 45, 38); p.shadedFill(hd, "#8aa85e", "#6a8446", L, 45, 0.35); p.poly(hd, null, 6); eye(318, 872, 6);
+      break;
+    }
+    case "ox": {
+      const C = "#8a5a3c";
+      legs4(p, [330, 400, 640, 710], 760, 960, 30, shade(C, 0.75));
+      const body = ellPts(520, 700, 250, 120); p.shadedFill(body, C, mul(C, [0.7, 0.68, 0.76]), L, 250, 0.35); p.poly(body, null, 10);
+      p.ell(560, 690, 60, 40, shade(C, 1.25), 0);
+      const hd = ellPts(250, 620, 85, 95); p.shadedFill(hd, C, mul(C, [0.75, 0.72, 0.8]), L, 90, 0.35); p.poly(hd, null, 9);
+      for (const sd of [-1, 1]) p.poly([[250 + sd * 60, 550], [250 + sd * 130, 500], [250 + sd * 150, 440], [250 + sd * 100, 520], [250 + sd * 50, 570]], "#efe4c8", 6);
+      p.ell(250, 680, 50, 32, "#c89a84", 6); p.dot(232, 680, 6); p.dot(268, 680, 6);
+      eye(215, 600); eye(285, 600);
+      p.stroke([[770, 700], [820, 760], [830, 830]], 9); p.ell(832, 840, 14, 22, "#3a2a22", 4);
+      break;
+    }
+    case "eagle": {
+      // side view, flying toward screen left; flap 0 = wings up, 1 = wings down
+      const C = "#6b4a32", f = s.flap ?? 0.5;
+      const wingY = 560 - 260 * (1 - f);
+      p.poly([[520, 600], [300, wingY - 40], [180, wingY + 20], [330, wingY + 60], [250, wingY + 110], [470, 650]], shade(C, 0.8), 9);
+      for (let i = 0; i < 4; i++) p.stroke([[300 - i * 25, wingY - 10 + i * 30], [360 - i * 10, wingY + 40 + i * 22]], 4, shade(C, 0.55));
+      p.poly([[760, 640], [870, 600], [880, 700], [770, 690]], shade(C, 0.9), 8);
+      const b = ellPts(560, 660, 210, 85); p.shadedFill(b, C, mul(C, [0.72, 0.7, 0.78]), L, 210, 0.35); p.poly(b, null, 10);
+      const hd = ellPts(360, 600, 75, 68); p.shadedFill(hd, "#f6f1e6", "#cfc7b8", L, 72, 0.35); p.poly(hd, null, 8);
+      p.poly([[300, 590], [235, 610], [250, 650], [300, 628]], "#f0b030", 6);
+      p.ell(352, 585, 10, 10, "#f0c040", 3); p.dot(349, 586, 5);
+      p.stroke([[330, 565], [380, 575]], 7); // stern brow
+      p.poly([[620 + 120 * (1 - f) * 0, 560], [430, wingY], [520, 600]], shade(C, 0.9), 8);
+      for (const x of [520, 600]) { p.stroke([[x, 740], [x - 10, 800]], 8, "#f0b030"); for (const k of [-1, 0, 1]) p.stroke([[x - 10, 800], [x - 10 + k * 14, 822]], 4); }
+      break;
+    }
+  }
+};
+
+// ---------------- effects ----------------
+/** layered flame: outer orange, inner yellow, white core; `t` animates the flicker */
+export const flameShape = (p: Pen, cx: number, cy: number, r: number, t: number) => {
+  const layer = (k: number, col: string, ol: number) => {
+    const pts: P2[] = [];
+    for (let i = 0; i <= 24; i++) {
+      const a = (i / 24) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a);
+      const tip = s < 0 ? 1 + 1.1 * (-s) ** 3 * (1 + 0.18 * Math.sin(t * 9 + k * 3)) : 1;
+      const wob = 1 + 0.06 * Math.sin(t * 13 + i * 1.7 + k);
+      pts.push([cx + c * r * k * wob * (s < 0 ? 1 - 0.55 * (-s) ** 2 : 1), cy + s * r * k * tip + (s < 0 ? 0 : 0)]);
+    }
+    p.poly(pts, col, ol);
+  };
+  layer(1, "#f2642c", r * 0.12); layer(0.7, "#ffb02e", 0); layer(0.4, "#fff2b0", 0);
+};
+export const fxFire = (p: Pen, t: number, n = 3) => {
+  for (let i = 0; i < n; i++) flameShape(p, 128 + (i - (n - 1) / 2) * 70, 170 - (i % 2) * 20, 60 - Math.abs(i - (n - 1) / 2) * 12, t + i * 0.7);
+};
+export const fxStalk = (p: Pen, t: number, glow: boolean) => {
+  p.band([[40, 980], [70, 60]], "#7fa24a", 26, 6, "round");
+  for (const y of [760, 520, 300]) p.stroke([[30, y], [80, y - 4]], 7);
+  if (glow) { p.ell(70, 56, 30, 22, "#ffb24a", 6); p.ell(70, 52, 16, 10, "#fff2b0", 0); flameShape(p, 70, 40, 14 + 2 * Math.sin(t * 10), t); }
+};
+/** the two Mecone piles. A: lumpy ox stomach with meat peeking out. B: glistening white fat with bone ends + sparkles */
+export const fxPile = (p: Pen, which: "stomach" | "fat", t = 0, light = rad(-120)) => {
+  if (which === "stomach") {
+    // an ox stomach tied shut like a lumpy grey-green sack, red steaks bulging out of the open neck, stink lines
+    const st: P2[] = [];
+    for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2; const r = 1 + 0.1 * Math.sin(a * 5 + 1) + 0.06 * Math.sin(a * 11); st.push([500 + Math.cos(a) * 250 * r, 800 + Math.sin(a) * 165 * r]); }
+    p.shadedFill(st, "#9a9670", "#666248", light, 250, 0.35); p.poly(st, null, 10);
+    for (let i = 0; i < 14; i++) { const x = 330 + (i % 5) * 80 + (Math.floor(i / 5) % 2) * 40, y = 760 + Math.floor(i / 5) * 55; p.arc(x, y, 22, 14, 20, 160, 5, "#6c6848"); }
+    // the neck and the meat inside it
+    p.poly([[420, 660], [580, 660], [610, 600], [390, 600]], "#8c8864", 8);
+    for (const [x, y, r] of [[440, 590, 52], [540, 575, 58], [490, 535, 48]] as const) {
+      p.ell(x, y, r, r * 0.72, "#c4473c", 7); p.arc(x - 6, y - 4, r * 0.55, r * 0.32, 200, 340, 5, "#f2d6c8"); p.ell(x + r * 0.3, y + r * 0.15, 6, 4, "#f2d6c8", 0);
+    }
+    p.band([[400, 640], [600, 640]], "#7a5434", 10, 3);
+    for (let i = 0; i < 3; i++) { const x = 300 + i * 200; p.stroke(Array.from({ length: 9 }, (_, k) => [x + 14 * Math.sin(k * 1.4 + t * 6), 560 - k * 22] as P2), 6, "#7d9a54"); }
+  } else {
+    for (const [x, y, a] of [[250, 760, -20], [760, 760, 20], [330, 900, -40], [690, 900, 35]] as const) {
+      const dx = Math.cos(rad(a)) * 70, dy = Math.sin(rad(a)) * 70;
+      p.band([[x, y], [x - dx, y - dy]], "#f4efe2", 18, 5, "round");
+      for (const sd of [-1, 1]) p.ell(x - dx + sd * 10, y - dy, 15, 15, "#f4efe2", 5);
+    }
+    const st: P2[] = [];
+    for (let i = 0; i < 40; i++) { const a = (i / 40) * Math.PI * 2; const r = 1 + 0.04 * Math.sin(a * 4); st.push([505 + Math.cos(a) * 250 * r, 800 + Math.sin(a) * 160 * r]); }
+    p.shadedFill(st, "#fffbea", "#e6dcc2", light, 250, 0.35); p.poly(st, null, 10);
+    p.ell(430, 730, 90, 34, "#ffffff", 0, 0, 360, -12); p.ell(600, 860, 40, 14, "#ffffff", 0, 0, 360, -12);
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 1.3 + i * 0.25) % 1, s = Math.sin(Math.PI * k), x = 330 + i * 120, y = 640 + (i % 2) * 260;
+      p.poly([[x, y - 46 * s], [x + 11 * s, y - 11 * s], [x + 46 * s, y], [x + 11 * s, y + 11 * s], [x, y + 46 * s], [x - 11 * s, y + 11 * s], [x - 46 * s, y], [x - 11 * s, y - 11 * s]], "#fff7c0", 3 * s);
+    }
+  }
+};
+export const fxBolt = (p: Pen, seed: number) => {
+  const pts: P2[] = [[100, 0]];
+  for (let i = 1; i <= 7; i++) pts.push([100 + (i % 2 ? 1 : -1) * (35 + rnd(seed, i) * 30), i * 110]);
+  const L: P2[] = [], R: P2[] = [];
+  pts.forEach(([x, y], i) => { const w = 26 * (1 - i / 8) + 4; L.push([x - w, y]); R.push([x + w, y]); });
+  p.poly([...L, ...R.reverse()], "#fff4a8", 9);
+  p.stroke(pts, 8, "#ffffff");
+};
+export const fxChain = (p: Pen, n: number, broken = false) => {
+  for (let i = 0; i < n; i++) {
+    if (broken && i === Math.floor(n / 2)) continue;
+    const y = 40 + i * 90, w = i % 2 ? 18 : 40;
+    p.ell(64, y + 45, w, 52, null, 0);
+    p.ell(64, y + 45, w, 52, "#7b8592", 11);
+    p.ell(64, y + 45, Math.max(4, w - 20), 30, "#1d1a22", 0);
+  }
+};
+export const fxSpark = (p: Pen, t: number, col = "#fff3b0") => {
+  const s = 0.4 + 0.6 * Math.abs(Math.sin(t * 6));
+  p.poly([[128, 128 - 110 * s], [150, 106], [128 + 110 * s, 128], [150, 150], [128, 128 + 110 * s], [106, 150], [128 - 110 * s, 128], [106, 106]], col, 6);
+};
+export const fxHeart = (p: Pen) => {
+  const pts: P2[] = [];
+  for (let i = 0; i <= 40; i++) { const t = (i / 40) * Math.PI * 2; pts.push([128 + 95 * Math.sin(t) ** 3, 118 - (78 * Math.cos(t) - 30 * Math.cos(2 * t) - 12 * Math.cos(3 * t) - 6 * Math.cos(4 * t))]); }
+  p.poly(pts, "#e8485e", 10);
+  p.ell(95, 85, 18, 11, "#ff9aa8", 0, 0, 360, -30);
+};
+export const fxMoon = (p: Pen) => { p.ell(128, 128, 110, 110, "#f4f2e4", 0); for (const [x, y, r] of [[95, 100, 18], [160, 150, 12], [120, 170, 9]] as const) p.ell(x, y, r, r, "#dedbc8", 0); };
+export const fxSmoke = (p: Pen, seed: number) => {
+  for (let i = 0; i < 6; i++) p.ell(70 + rnd(seed, i) * 120, 60 + rnd(seed, i + 9) * 130, 40 + rnd(seed, i + 3) * 30, 34 + rnd(seed, i + 5) * 24, i % 2 ? "#b9b4bc" : "#a29ca8", 0);
+};
+export const fxAltarFire = (p: Pen, t: number) => {
+  for (let i = 0; i < 5; i++) p.band([[60 + i * 30, 230], [200 - i * 22, 200]], "#f4efe2", 10, 3, "round");
+  fxFire(p, t, 3);
+};
+export const fxGlowBall = (p: Pen) => {
+  p.g.globalAlpha = 1;
+  const gr = p.g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  gr.addColorStop(0, "rgba(255,190,90,0.9)"); gr.addColorStop(0.4, "rgba(255,140,50,0.35)"); gr.addColorStop(1, "rgba(255,120,40,0)");
+  p.g.fillStyle = gr; p.g.fillRect(0, 0, 256, 256);
+};
+export { fxBurst, fxPuff, fxStars };
