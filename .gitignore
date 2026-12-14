@@ -32,3 +32,6 @@ __pycache__/
 *.mp4
 
 other-guys-repo/
+
+# the ready-made closing scene must travel with the skill
+!.claude/skills/cartoon-3d-short/templates/outro/outro.mp4

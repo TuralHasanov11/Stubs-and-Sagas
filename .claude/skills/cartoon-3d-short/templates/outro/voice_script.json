@@ -1,0 +1,8 @@
+{
+  "tts": { "temperature": 0.8, "top_p": 0.95 },
+  "segments": [
+    { "text": "Like and subscribe to Saga Minutes!" },
+    { "text": "Like, and subscribe, for more Saga Minutes." },
+    { "text": "Like and subscribe to Saga Minutes!", "seed": 7 }
+  ]
+}

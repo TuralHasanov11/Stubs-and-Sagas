@@ -16,9 +16,11 @@ The style reference is a channel studied privately (`references/`: STYLE_BIBLE.m
 - Never say the channel's name in a voice-over or description.
 
 User rules that apply:
-- Word-by-word captions in the reference style, always in English (see step 9). Dubbed versions (German, Russian, Turkish) keep the same English captions. No other labels or on-screen text.
-- The narration is recorded in English. Dubs come later and reuse the English captions.
-- Length follows the story. A Short may run past 80 s, but must stay under YouTube's 3-minute Shorts limit (aim for at most 170 s to leave a margin).
+- **Captions are mandatory in every video, without exception.** Word-by-word, in the reference style, always in English (see step 9). A video without captions from the first word to the last is unfinished: never deliver it, never call it final, and never skip captions to save time. The gate in step 11 proves they are there.
+- **Every video ends with the "Like and Subscribe" scene, without exception** (see step 12). A video without it is unfinished.
+- No other labels or on-screen text, apart from that closing scene.
+- **English is the only video language:** one English voice, one English caption track, one final mp4. Never generate, plan or offer voices, dubs, captions or video versions in other languages. German, Russian and Turkish are used only for the YouTube title and description, which the `generate-video-title` and `generate-video-description` skills write.
+- Length follows the story. A Short may run past 80 s, but must stay under YouTube's 3-minute Shorts limit (aim for at most 170 s including the 4.4 s closing scene).
 - Never speed up the voice or squeeze its pauses to hit a length. If the story runs too long, cut lines from the script.
 - Voice: one steady tone.
 - Jokes are researched real facts.
@@ -49,7 +51,9 @@ User rules that apply:
    - The first run downloads the selected speech model and Whisper model. Install ffmpeg and run the command from the project root.
    - Treat the generated transcript and timings as a draft: the helper warns if the transcript differs from the requested speech, but always hand-check pronunciation and every word boundary before animating.
    - Recording your own voice and aligning it with another speech-to-text tool remains supported. Put audio and timings in the project folder, e.g. `~/bridge-short/voice/`.
-   - Everything is timed to words.json. It must come from the exact voice.wav that goes into the mix. If the voice is edited after alignment (trimmed, re-cut), run the alignment again on the edited file; old timings drift and the captions and shots go out of sync.
+   - **Caption timings:** once the voice is final, run `python scripts/caption_video.py align voice/voice.wav voice/script.json src/videos/<name>/timing.ts`. It finds every script word in the sound itself, so it is more exact than Whisper's words.json and keeps the script's spelling of names. Use these times for the animation too. It needs the same Python as voice cloning (torch, torchaudio, numpy, Pillow); set `TORCH_HOME` to a drive with space (360 MB model, first run only).
+   - A sentence marked `LISTEN` in its table is probably not spoken as written: listen and fix it before going on.
+   - Everything is timed to that file. It must come from the exact voice.wav that goes into the mix. If the voice is edited after alignment (trimmed, re-cut), run the alignment again on the edited file; old timings drift and the captions and shots go out of sync.
    - Keep the voice at its natural speed. Never apply a tempo change (no rubberband/atempo speed-up).
 4. **Shot plan** in `story.ts`: copy `templates/bridge/` (the final bridge source, same as `src/videos/bridge/` of your Remotion project) to `src/videos/<name>/`, register a new composition next to `BridgeShort` in `src/Root.tsx`, and rename it.
    - `SHOTS`: id, a/b frames, light day/golden, crowd mode, `tau` story time.
@@ -78,8 +82,10 @@ User rules that apply:
    - Event table → synthesized SFX plus an original score ducked under the voice.
    - Output: mix.wav (48 kHz, exact length), stems and cues.md.
    - Lock the picture's time constants before the sound is made. Any later timing change means re-running the sound.
-9. **Captions** (`Captions.tsx`, an overlay above the 3D canvas, so ink, lens blur and grade never touch it).
-   - Source: words.json of the final voice. Show the words exactly as spoken in the script, with the script's spelling and capitals.
+9. **Captions** (mandatory; `Captions.tsx` + `timing.ts`, already wired into `Bridge.tsx` in the template, an overlay above the 3D canvas, so ink, lens blur and grade never touch it).
+   - Keep `<Captions />` as the last layer of the composition when you rename or rewrite `Bridge.tsx`. The template stops the render while `timing.ts` is empty or the font is missing: fill in the timings, never remove the component.
+   - Font: `public/prometheus/caption.ttf` (Arial Black). If `public/` is copied to another machine or a cloud workspace, the font must go with it.
+   - Source: `timing.ts`, made from the final voice in step 3. Show the words exactly as spoken in the script, with the script's spelling and capitals.
    - Style, from the reference frames: one word at a time, white (#FFFFFF), bold heavy sans-serif, thin black outline, no box or shadow, centred horizontally, text centre at about 70 % of the frame height, letters about 3.5 % of the frame height tall. The reference measures the caption at rows 662-694 of 960 and 874-934 of 1280.
    - Timing: each word appears on its start frame and stays until the next word starts (hard swap, no fade, no pop animation). Hold the last word until the voice ends.
    - Words shorter than 6 frames (0.2 s), usually "a", "of", "to", "the": join them with the next word, so 2-3 words show together. Never show more than 3 words at once.
@@ -95,8 +101,20 @@ User rules that apply:
     - `npx remotion render src/index.ts <Comp> out/<name>/video.mp4 --codec h264 --crf 16 --scale 1.3333`
     - Mux with `-map 0:v:0 -map 1:a:0` (Remotion writes a silent audio track).
     - QA: `python scripts/short_qa.py final.mp4 out/<name>/qa shots.json` checks every frame for black, white, frozen and pop frames, plus loudness and sheets.
+    - **Caption gate (required, also for cloud renders):** `python scripts/caption_video.py check final.mp4 voice/script.json`. It looks for every caption on screen and must print `PASS`. If it prints `FAIL`, the video is not finished.
+    - **Rescue without a 3D re-render:** `python scripts/caption_video.py burn final.mp4 voice/script.json final_captioned.mp4` times the words from the video's own sound, draws the same captions onto it, copies the sound untouched and runs the gate. Use it only on a video that has no captions yet, or they will be doubled.
     - Fix anything it finds, then run a deep Opus audit.
-12. **Deliver.** SendUserFile the final mp4, update memory, write notes.
+12. **Like and Subscribe outro (required, always the last step of the edit, also for cloud renders).**
+    - `python scripts/add_outro.py add final.mp4 final_outro.mp4` appends the ready-made scene `templates/outro/outro.mp4`, matches size, frame rate, colour range and loudness, and runs its gate. It must print `PASS`. Do it once, after the caption gate passed on the story; running it twice adds the scene twice. `add_outro.py check <video>` repeats the gate alone.
+    - The scene (4.4 s, channel-banner style): SAGA MINUTES title, LIKE and SUBSCRIBE buttons, the four banner characters. The Viking's hammer hits LIKE and Zeus's bolt hits SUBSCRIBE on the spoken words "Like, and subscribe, for more Saga Minutes."
+    - Use the same file in every video so the channel stays recognisable: do not redraw it, re-voice it or leave it out. Do not write "like and subscribe" into the story script as well, and do not add word captions over it, because its buttons and title already show the words.
+    - Let the story finish first: keep the last line and about 1 s of its picture before the outro.
+    - To change the scene (only when the user asks): edit `templates/outro/` (`Outro.tsx` picture and timing, `figures.ts` characters, `outro_audio.py` sound, `voice.wav` line), then from the project root:
+      `python <skill-root>/templates/outro/outro_audio.py out/outro/mix.wav`,
+      `npx remotion render <skill-root>/templates/outro/index.tsx SagaOutro out/outro/video.mp4 --codec h264 --crf 14`,
+      `ffmpeg -i out/outro/video.mp4 -i out/outro/mix.wav -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 320k -movflags +faststart <skill-root>/templates/outro/outro.mp4`.
+      `LIKE_AT`, `SUB_AT` and `NAME_AT` in `Outro.tsx` and the times at the top of `outro_audio.py` must stay the same as the spoken words.
+13. **Deliver.** Only after both gates printed `PASS`; quote the `CAPTIONS n/n` and `OUTRO` lines in the delivery message. SendUserFile the final mp4 (the one with the outro), update memory, write notes.
 
 ## Final look values (bridge after 4 verifier rounds; all in `templates/bridge/`)
 Start every new short from `templates/bridge/` (copy to `src/videos/<name>/`): the look lives in these values, the
@@ -165,6 +183,8 @@ lighting 5-6, ink 6, textures 5-6, characters 7, depth 6-7, composition 6-7 (fro
 - Ink in the same merged effect pass as DOF gets overwritten. Ink must be its own pass before the blur.
 - Pixel-sized post parameters must scale with resolution: stills are at 0.5, the final at 1.333. R3F clamps dpr to ≥ 1, so `--scale 0.5` stills still render a 1080x1920 buffer.
 - **Disk:** every Remotion bundle copies `public/` (~1.3 GB) into `the temp folder\remotion-webpack-bundle-*` and never deletes it. 60+ GB filled the system drive during the bridge passes and a render died with ENOSPC. Always render with `export TEMP='<big drive>/remotion-tmp' TMP='<big drive>/remotion-tmp'` (bridge-stills.mjs sets it itself) and ask the user before deleting old bundle folders in the shared the temp folder (auto mode blocks the sweep). <big drive>/remotion-tmp fills too (~500 folders / 110 GB after the 4 bridge rounds): when a project is finished and nothing is rendering, delete its `remotion-webpack-bundle-*` and `puppeteer_dev_chrome_profile-*` folders there.
+- The Norse short (2026-12-14) was delivered without captions: this file described them, but the template had no caption code and nothing checked. Its voice was also shortened (82 s to 70 s) after words.json was made, so the old timings were up to 12 s off. Hence the wired-in template, the gate, and timing from the final sound only.
+- A render prompt handed to a cloud workspace must list `public/` with the caption font, one test still showing a caption, the caption gate, and then the outro step (`scripts/add_outro.py` and `templates/outro/outro.mp4` must be copied too).
 - In JS strings write `"<big drive>/remotion-tmp"`, never `"<big drive>\remotion-tmp"` (`\r` becomes a carriage return).
 - Remotion writes a silent audio track: mux with `-map 0:v:0 -map 1:a:0`.
 - Sub-agents can't write report files in this harness: ask them for a ≤150-word final message and save it yourself to `out/<name>/<n>/REPORT.md`.
