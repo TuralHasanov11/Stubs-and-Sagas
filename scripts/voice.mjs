@@ -117,7 +117,8 @@ function compareTranscript(expected, actual) {
   console.warn("\nReview required: Whisper's transcript differs from the intended narration.");
   console.warn(`Expected: ${expected}`);
   console.warn(`Heard:    ${actual}`);
-  console.warn("Check pronunciation, transcription, and word timings in words.json before animating.");
+  console.warn("Whisper often mishears rare names, so a name here is not proof of an error.");
+  console.warn("Run `python scripts/names.py check voice/script.json` for the name check, then review words.json timings.");
 }
 
 function runVoiceReference(scriptPath, reference, outputPath, segmentsPath, expectedSegmentCount) {
@@ -157,7 +158,9 @@ try {
     }
   }
 
-  const expectedText = script.segments.map((segment) => (segment.say ?? segment.text).trim()).join(" ");
+  // Compare Whisper with the real spelling, not the respelling: hearing "Prometheus"
+  // is a good sign; a respelling like "pruh-meeth-ee-us" never matches word for word.
+  const expectedText = script.segments.map((segment) => segment.text.trim()).join(" ");
   const generatedSegments = [];
   if (referencePath) {
     generatedSegments.push(...runVoiceReference(
