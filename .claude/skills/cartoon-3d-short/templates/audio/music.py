@@ -4,10 +4,14 @@
 # falter | tension climb, dead stop on "Then," | (silence through the snap, the drop and the deadpan joke) |
 # warm sway (84 bpm = the bridge's 0.7 Hz sway) | music-box waltz locked to the swing pushes | golden march + whistlers |
 # rule stabs on the hammer blows | lazy swung tourist version ending on "tourists".
-import numpy as np
-from dsp import SR, ns, rng, pan, place, fades, dbg, make_ir, convolve_st, integrated, lp, hp
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+
 import instruments as I
+import numpy as np
 import timeline as T
+from dsp import Audio, convolve_st, dbg, hp, integrated, lp, make_ir, ns, pan, place, rng
 
 N = ns(T.DUR)
 Q = 0.5  # quarter note (s)
@@ -46,13 +50,13 @@ SECTIONS = [
 ]
 
 
-def swingb(b):
+def swingb(b: float):
     fl = np.floor(b)
     fr_ = b - fl
     return fl + (2 / 3 if fr_ in (0.5, 0.75) else (1 / 3 if fr_ == 0.25 else fr_))
 
 
-def theme(t_bar1, bars=range(1, 9), transpose=0, pickup=False, swing=False, late=0.0):
+def theme(t_bar1: float, bars: Sequence[int] = range(1, 9), transpose: int = 0, pickup: bool = False, swing: bool = False, late: float = 0.0):
     ev = []
     for (b, beat, d, m) in THEME + (PICKUP3 if pickup else []):
         if b == 0 and not pickup:
@@ -70,13 +74,13 @@ class Band:
         self.send = {}
         self.cues = []
 
-    def track(self, name, send):
+    def track(self, name: str, send: float):
         if name not in self.tr:
             self.tr[name] = np.zeros((2, N))
             self.send[name] = send
         return self.tr[name]
 
-    def add(self, name, x, t, p=0.0, g=1.0, send=0.15):
+    def add(self, name: str, x: Audio, t: float, p: float = 0.0, g: float = 1.0, send: float = 0.15):
         buf = self.track(name, send)
         place(buf, pan(x, p) if np.ndim(x) == 1 else x, t, g)
 
@@ -88,7 +92,7 @@ def _r():
     return rng(int(R.integers(1 << 30)))
 
 
-def oompah(b, t_bar, chords, vel=0.6, every=True, pah_vel=0.4, bounce=False, pah=True):
+def oompah(b: Band, t_bar: float, chords: Sequence[str], vel: float = 0.6, every: bool = True, pah_vel: float = 0.4, bounce: bool = False, pah: bool = True):
     """tuba on the beats (root/fifth alternating) + after-beat horns on the &s; bounce = octave eighths"""
     for beat in range(4):
         c = CH[chords[beat]]
@@ -116,7 +120,7 @@ SN = {
 }
 
 
-def snare_bar(b, t_bar, pat, vel, steps=range(16), cres=0.0):
+def snare_bar(b: Band, t_bar: float, pat: str, vel: float, steps: Iterable[int] = range(16), cres: float = 0.0):
     for s in steps:
         v = SN[pat][s]
         if not v:
@@ -128,7 +132,7 @@ def snare_bar(b, t_bar, pat, vel, steps=range(16), cres=0.0):
         b.add("snare", I.snare(vv, _r()), t + R.normal(0, 0.002), 0.05)
 
 
-def roll(b, t0, t1, v0, v1, accent=None, at=None):
+def roll(b: Band, t0: float, t1: float, v0: float, v1: float, accent: float | None = None, at: float | None = None):
     for t, v in I.snare_roll(t0, t1, v0, v1, _r()):
         b.add("snare", I.snare(v, _r(), dur=0.14, buzz=True), t, 0.05)
     if accent:
@@ -137,7 +141,7 @@ def roll(b, t0, t1, v0, v1, accent=None, at=None):
         b.add("snare", I.snare(accent, _r()), at, 0.05)
 
 
-def melody(b, name, notes, vel, transpose=0, fn="glock", p=0.0, gate=0.9):
+def melody(b: Band, name: str, notes: Sequence[tuple[float, float, int]], vel: float, transpose: int = 0, fn: str = "glock", p: float = 0.0, gate: float = 0.9):
     for (t, d, m) in notes:
         m = m + transpose
         if fn == "glock":
@@ -148,10 +152,12 @@ def melody(b, name, notes, vel, transpose=0, fn="glock", p=0.0, gate=0.9):
             x = I.vibes(F(m), vel * R.uniform(0.92, 1.05), _r(), dur=max(1.2, d + 0.8), damp=d + 0.35)
         elif fn == "musicbox":
             x = I.musicbox(F(m), vel * R.uniform(0.92, 1.05), _r())
+        else:
+            raise ValueError(fn)
         b.add(name, x, t, p)
 
 
-def chorus(b, name, notes, voices, seed, joins=None, falters=None, spread=0.75, vel=1.0, solo_gain=1.0):
+def chorus(b: Band, name: str, notes: Sequence[tuple[float, float, int]], voices: int, seed: int, joins: Sequence[float] | None = None, falters: Sequence[float] | None = None, spread: float = 0.75, vel: float = 1.0, solo_gain: float = 1.0):
     """several soldiers whistling the same tune: own detune, timing, vibrato, breath and place in the column"""
     rr = rng(seed)
     for v in range(voices):
@@ -268,7 +274,6 @@ def build():
     b.cues.append((29.5, "tension: F7 pedal, tuba eighths, snare drive"))
     b.cues.append((31.0, "chromatic climb F7 - F#dim7 - Gm - G#dim7, glock ticking 16ths, snare roll crescendo"))
     b.cues.append((33.0, "DEAD STOP on 'Then,' - music silent through the bolt, the drop and the two-feet-deep joke"))
-    late = {}
 
     # ============ SWAY 43.4 - 47.3: warm pad + vibes pendulum on the bridge's own 0.7 Hz sway (beats at the extremes)
     sway_beats = [43.4 + (0.25 + k / 2) / 0.7 for k in range(5)]
@@ -364,7 +369,7 @@ TARGET = {  # relative balance inside the band (LU, measured on each track's own
 }
 
 
-def render(b, ref=-20.0):
+def render(b: Band, ref: float = -20.0):
     hall = make_ir(1.5, 7, pre=0.018, hf=1.4)
     yard = make_ir(0.9, 8, pre=0.008, hf=1.8, early=[(0.11, 0.5, -0.4), (0.19, 0.35, 0.5)])
     dry = np.zeros((2, N))

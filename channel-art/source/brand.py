@@ -97,7 +97,7 @@ def _head(skin: str = SKIN) -> str:
     return f'<circle cx="0" cy="-270" r="50" fill="{skin}" stroke="{INK}" stroke-width="{W}"/>'
 
 
-def _arm(x0, y0, x1, y1) -> str:
+def _arm(x0: float, y0: float, x1: float, y1: float) -> str:
     return (f'<path d="M{x0},{y0}L{x1},{y1}" stroke="{INK}" stroke-width="{W}" stroke-linecap="round"/>'
             f'<circle cx="{x1}" cy="{y1}" r="9" fill="{SKIN}" stroke="{INK}" stroke-width="5"/>')
 
@@ -109,7 +109,7 @@ def _beard(colour: str, long: bool = True) -> str:
             f'fill="{colour}" stroke="{INK}" stroke-width="{W}" stroke-linejoin="round"/>')
 
 
-def _face_local(mood="smirk", up_shift=0) -> str:
+def _face_local(mood: str = "smirk", up_shift: float = 0) -> str:
     return face(0, -276 - up_shift, 50, mood)
 
 
@@ -167,7 +167,7 @@ def spartan() -> str:
 
 def corinthian(cx: float, cy: float, r: float, sw: float, crest: bool = True) -> str:
     """Bronze Corinthian helmet with horsehair crest, fitted to a round head."""
-    def p(x, y):  # local helmet coords are in head radii
+    def p(x: float, y: float):  # local helmet coords are in head radii
         return f"{cx + x * r:.1f},{cy + y * r:.1f}"
     out = []
     if crest:

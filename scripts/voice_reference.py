@@ -1,9 +1,12 @@
+from __future__ import annotations
+
 import hashlib
 import json
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import torch
 import torchaudio
@@ -11,7 +14,7 @@ import torchaudio
 MODEL_LABEL = "chatterbox-turbo"
 
 
-def effective_seed(segment):
+def effective_seed(segment: dict[str, Any]):
     """An explicit integer `seed`, else one derived from the segment text.
 
     names.py uses the same rule, so `names.py check --fix` can move a failing
@@ -23,7 +26,7 @@ def effective_seed(segment):
     return int(hashlib.sha256(segment["text"].strip().encode("utf-8")).hexdigest()[:8], 16)
 
 
-def file_sha256(path):
+def file_sha256(path: Path):
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
         for block in iter(lambda: handle.read(1 << 20), b""):
@@ -81,7 +84,7 @@ def main():
         plan.append((text, seed, cache_dir / f"{key}.wav"))
 
     model = None
-    sample_rate = None
+    sample_rate = 0
     parts = []
     timings = []
     sample_offset = 0
@@ -117,7 +120,7 @@ def main():
                     raise ValueError(f"Voice model returned invalid audio for segment {index + 1}.")
                 torchaudio.save(str(cached), audio, sr)
 
-            if sample_rate is None:
+            if not sample_rate:
                 sample_rate = sr
             elif sr != sample_rate:
                 raise ValueError("Cached segments have different sample rates; delete voice/.voice-cache.")

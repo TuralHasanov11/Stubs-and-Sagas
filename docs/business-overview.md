@@ -53,6 +53,10 @@ The primary format will be short  YouTube videos, typically around 1 minute in l
 
 Long videos will be formed by combining several short videos. The aim is for Shorts to attract viewers to the full videos.
 
+### Publishing schedule
+
+One video is published every day at 19:00 Berlin time, on YouTube and Instagram at the same time. The creator approves each video in Telegram before it is published. A day without an approved video has no upload.
+
 ## Languages
 
 English will be the primary language.
@@ -94,7 +98,6 @@ The goal is to build a channel that reaches millions of views and generates sign
 ## Open questions
 
 - What is the final channel handle or URL once the channel is created?
-- What upload schedule or publishing frequency is intended?
 - Which specific AI voice or voice-generation setup will be used?
 - Are there particular existing channels or creators, beyond the *Hunter x Hunter* narrator reference, that represent the desired storytelling or animation style?
 - What specific examples of successful videos, emails, or results can be added after the channel has launched?

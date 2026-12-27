@@ -40,3 +40,7 @@ other-guys-repo/
 .env
 .env.*
 !.env.example
+
+# automation: Python environment, saved progress
+automation/state/
+.pytest_cache/

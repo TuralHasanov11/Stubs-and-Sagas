@@ -1,0 +1,12 @@
+{
+  "include": ["audio", "outro", "scripts"],
+  "exclude": ["**/__pycache__"],
+  "typeCheckingMode": "standard",
+  "reportMissingParameterType": "warning",
+  "reportUnusedImport": "warning",
+  "reportUnusedVariable": "warning",
+  "venvPath": "../../../..",
+  "venv": ".venv",
+  "pythonVersion": "3.11",
+  "extraPaths": ["audio"]
+}

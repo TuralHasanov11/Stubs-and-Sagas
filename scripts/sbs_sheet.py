@@ -10,12 +10,12 @@ while i < len(args):
     a = args[i]
     if a in rows: cur = a
     elif a == "--h": h = int(args[i + 1]); i += 1
-    else: rows[cur].append(a)
+    elif cur: rows[cur].append(a)
     i += 1
 
-def row(paths):
+def row(paths: list[str]):
     ims = [Image.open(p).convert("RGB") for p in paths]
-    ims = [im.resize((round(im.width * h / im.height), h), Image.LANCZOS) for im in ims]
+    ims = [im.resize((round(im.width * h / im.height), h), Image.Resampling.LANCZOS) for im in ims]
     r = Image.new("RGB", (sum(im.width for im in ims) + 8 * (len(ims) - 1), h), "white")
     x = 0
     for im in ims:

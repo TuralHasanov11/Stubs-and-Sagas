@@ -4,11 +4,11 @@ import json, math, re, sys
 d = sys.argv[1] if len(sys.argv) > 1 else "src/videos/asgard"
 tim = open(f"{d}/timing.ts", encoding="utf8").read()
 W = [json.loads(m) for m in re.findall(r"^\s*(\{.*\}),?\s*$", tim, re.M)]
-end = float(re.search(r"VOICE_END = ([\d.]+)", tim).group(1))
+end = float(re.findall(r"VOICE_END = ([\d.]+)", tim)[0])
 story = open(f"{d}/story.ts", encoding="utf8").read()
 rows = re.findall(r'^\s*\[(\d+), "(\w+)", "(\w+)", (null|"[^"]*")\],', story, re.M)
 norm = lambda w: re.sub(r"^'+|'+$", "", re.sub(r"[^a-z0-9']", "", w.lower()))
-def T(ph, nth=1):
+def T(ph: str, nth: int = 1):
     p = [norm(x) for x in ph.split() if norm(x)]; seen = 0
     for i in range(len(W) - len(p) + 1):
         if all(norm(W[i + k]["w"]) == w for k, w in enumerate(p)):
@@ -16,7 +16,7 @@ def T(ph, nth=1):
             if seen == nth: return W[i]["s"]
     raise SystemExit("missing " + ph)
 total = math.ceil((end + 1.0) * 30)
-def TS(ph):
+def TS(ph: str):
     w, _, n = ph.strip('"').partition("#"); return T(w, int(n) if n else 1)
 a = [0 if ph == "null" else max(0, round(TS(ph) * 30) - 2) for _, _, _, ph in rows]
 mids = []

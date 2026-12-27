@@ -40,13 +40,16 @@ from __future__ import annotations
 import argparse
 import difflib
 import hashlib
+import io
 import json
 import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 SKILL_LEXICON = Path(".agents/skills/cartoon-3d-short/references/pronunciations.json")
 PHONEME_MODEL = "facebook/wav2vec2-lv-60-espeak-cv-ft"
@@ -231,7 +234,7 @@ def effective_seed(segment: dict) -> int:
     return int(digest[:8], 16)
 
 
-def cmd_prep(args) -> int:
+def cmd_prep(args: argparse.Namespace) -> int:
     script_path = Path(args.script)
     script = json.loads(script_path.read_text(encoding="utf-8"))
     segments = script["segments"]
@@ -249,7 +252,7 @@ def cmd_prep(args) -> int:
     by_segment: dict[int, list[Entry]] = {}
     for mention in known:
         by_segment.setdefault(mention.segment, [])
-        if mention.entry not in by_segment[mention.segment]:
+        if mention.entry and mention.entry not in by_segment[mention.segment]:
             by_segment[mention.segment].append(mention.entry)
 
     problems, dropped = [], []
@@ -284,9 +287,10 @@ def cmd_prep(args) -> int:
     script_path.write_text(json.dumps(script, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print(f"{'Name':<16}{'Spoken as':<24}{'IPA':<18}Segments")
-    names = {}
+    names: dict[str, list[int]] = {}
     for mention in known:
-        names.setdefault(mention.entry.name, []).append(mention.segment + 1)
+        if mention.entry:
+            names.setdefault(mention.entry.name, []).append(mention.segment + 1)
     for name, segs in names.items():
         entry = lexicon.entries[name]
         spoken = choices.get(name, entry.say[0])
@@ -423,7 +427,7 @@ def align(expected: list[Phone], heard: list[str]) -> tuple[float, bool, bool, t
     n, m = len(expected), len(heard)
     inf = float("inf")
     cost = [[inf] * (m + 1) for _ in range(n + 1)]
-    back = [[None] * (m + 1) for _ in range(n + 1)]
+    back: list[list[Any]] = [[None] * (m + 1) for _ in range(n + 1)]
     for j in range(m + 1):
         cost[0][j] = 0.0  # free leading heard phones
         back[0][j] = ("start", j)
@@ -469,6 +473,8 @@ def score_name(entry: Entry, heard_tokens: list[str]) -> Score:
                       " ".join(heard[start:end]), dropped)
         if best is None or (score.passed, -score.norm) > (best.passed, -best.norm):
             best = score
+    if best is None:
+        raise ValueError(f"{entry.name} has no pronunciation in the lexicon")
     return best
 
 
@@ -491,7 +497,7 @@ def espeak_ipa(text: str, voice: str = "en-us") -> str:
     return out.stdout.strip()
 
 
-def cmd_respell(args) -> int:
+def cmd_respell(args: argparse.Namespace) -> int:
     lexicon = Lexicon.load(find_lexicon(Path.cwd() / "x", args.lexicon))
     entry = lexicon.lookup(args.name)
     if not entry:
@@ -542,14 +548,15 @@ class PhonemeRecognizer:
         self.torch = torch
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.extractor = Wav2Vec2FeatureExtractor.from_pretrained(PHONEME_MODEL)
-        self.model = Wav2Vec2ForCTC.from_pretrained(PHONEME_MODEL).to(self.device).eval()
+        model: Any = Wav2Vec2ForCTC.from_pretrained(PHONEME_MODEL)
+        self.model: Any = model.to(self.device).eval()
         vocab = json.loads(Path(hf_hub_download(PHONEME_MODEL, "vocab.json")).read_text(encoding="utf-8"))
         if vocab and all(isinstance(v, dict) for v in vocab.values()):  # per-language vocab
             vocab = next(iter(vocab.values()))
         self.id_to_token = {index: token for token, index in vocab.items()}
         self.blank = self.model.config.pad_token_id
 
-    def __call__(self, samples) -> list[str]:
+    def __call__(self, samples: Any) -> list[str]:
         inputs = self.extractor(samples, sampling_rate=16000, return_tensors="pt")
         with self.torch.no_grad():
             logits = self.model(inputs.input_values.to(self.device)).logits[0]
@@ -567,7 +574,7 @@ def ctc_collapse(ids: list[int], id_to_token: dict[int, str], blank: int) -> lis
     return out
 
 
-def cmd_calibrate(args) -> int:
+def cmd_calibrate(args: argparse.Namespace) -> int:
     import torch
     import torchaudio
     from chatterbox.tts_turbo import ChatterboxTurboTTS
@@ -580,7 +587,7 @@ def cmd_calibrate(args) -> int:
     if errors:
         print("\n".join("error: " + e for e in errors))
         return 1
-    names = list(dict.fromkeys(m.entry.name for m in known))
+    names = list(dict.fromkeys(m.entry.name for m in known if m.entry))
     if args.only:
         names = [n for n in names if n in set(args.only)]
     tts = script.get("tts", {})
@@ -599,10 +606,10 @@ def cmd_calibrate(args) -> int:
     need = args.takes - 1 if args.takes > 1 else 1
     for name in names:
         entry = lexicon.entries[name]
-        best = None
+        best = (entry.say[0], -1)
         lines += [f"## {name} /{entry.ipa}/", "", "| Spoken form | Passed | Heard (best take) |", "|---|---|---|"]
         for form in entry.say:
-            passes, heard_best = 0, None
+            passes, heard_best = 0, Score("", 0.0, float("inf"), False, "")
             for take in range(args.takes):
                 torch.manual_seed(take + 1)
                 wav = model.generate(CARRIER.format(form=form),
@@ -615,11 +622,11 @@ def cmd_calibrate(args) -> int:
                 torchaudio.save(str(out), wav, model.sr)
                 score = score_name(entry, recognizer(read_audio_16k(out)))
                 passes += score.passed
-                if heard_best is None or score.norm < heard_best.norm:
+                if score.norm < heard_best.norm:
                     heard_best = score
             lines.append(f"| {form} | {passes}/{args.takes} | {heard_best.heard} |")
             print(f"{name}: '{form}' passed {passes}/{args.takes}")
-            if best is None or passes > best[1]:
+            if passes > best[1]:
                 best = (form, passes)
             if passes >= need:
                 break
@@ -663,7 +670,7 @@ def _split_region(expected: list[tuple], heard: list[str]) -> list[tuple[int, in
     """Splits heard words into one contiguous (maybe empty) group per expected word,
     maximising letter similarity. A name is compared with all its spoken forms, so
     'Pro' '-Me' 'the' 'East' is grouped as one word for Prometheus."""
-    def similarity(item, a, b):
+    def similarity(item: tuple[Any, ...], a: int, b: int):
         group = _letters("".join(heard[a:b]))
         if not group:
             return 0.0
@@ -728,7 +735,7 @@ def fmt_time(seconds: float) -> str:
     return f"{int(seconds // 60)}:{seconds % 60:04.1f}"
 
 
-def cmd_check(args, recognizer=None) -> int:
+def cmd_check(args: argparse.Namespace, recognizer: Callable[[Any], list[str]] | None = None) -> int:
     script_path = Path(args.script)
     voice_dir = script_path.parent
     script = json.loads(script_path.read_text(encoding="utf-8"))
@@ -744,8 +751,8 @@ def cmd_check(args, recognizer=None) -> int:
     pad = 0.12
     rows = []
     for occ in occurrences:
-        a = max(0, int((occ.start - pad) * 16000))
-        b = min(len(audio), int((occ.end + pad) * 16000))
+        a = max(0, int(((occ.start or 0.0) - pad) * 16000))
+        b = min(len(audio), int(((occ.end or 0.0) + pad) * 16000))
         tokens = recognizer(audio[a:b]) if b - a > 1600 else []
         score = score_name(lexicon.entries[occ.name], tokens)
         rows.append([occ, score, score.heard.split(), score.passed])
@@ -755,7 +762,7 @@ def cmd_check(args, recognizer=None) -> int:
     for row in rows:
         by_name.setdefault(row[0].name, []).append(row)
     odd = set()
-    for name, group in by_name.items():
+    for group in by_name.values():
         if len(group) < 3:
             continue
         for row in group:
@@ -802,7 +809,7 @@ def cmd_check(args, recognizer=None) -> int:
 def main(argv: list[str] | None = None) -> int:
     # IPA does not fit Windows' default console code page.
     for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
+        if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--lexicon", help="Path to pronunciations.json")

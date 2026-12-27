@@ -1,0 +1,16 @@
+{
+  "include": ["automation/saga", "automation/tests", "scripts", "channel-art", ".claude/skills/cartoon-3d-short/templates"],
+  "exclude": ["**/node_modules", "**/__pycache__", "**/.venv"],
+  "strict": ["automation/saga", "automation/tests"],
+  "typeCheckingMode": "standard",
+  "reportMissingParameterType": "warning",
+  "reportUnusedImport": "warning",
+  "reportUnusedVariable": "warning",
+  "venvPath": ".",
+  "venv": ".venv",
+  "pythonPlatform": "Windows",
+  "executionEnvironments": [
+    { "root": "automation", "pythonVersion": "3.12", "extraPaths": ["automation/.venv/Lib/site-packages", "automation/tests"] },
+    { "root": ".", "pythonVersion": "3.11", "extraPaths": ["scripts", ".claude/skills/cartoon-3d-short/templates/audio"] }
+  ]
+}

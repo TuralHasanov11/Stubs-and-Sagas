@@ -2,19 +2,47 @@
 # into one stereo SFX stem. Levels follow the user's standard mix: each EVENT has a "naive" level (LU relative to the
 # voice stem, measured as the event's max momentary loudness) and is placed SFX_DB = -6 dB under it; ambience BEDS
 # (integrated loudness) are not reduced. Distance to the camera adds gain, a low-pass and more valley reverb.
+from __future__ import annotations
+
 import math
+from collections.abc import Callable, Sequence
+
 import numpy as np
-from dsp import (SR, ns, tt, rng, dbg, lp, hp, bp, peq, shelf, pan, st, place, fades, widen, make_ir, convolve_st,
-                 momentary_max, integrated, colored, smooth_noise, modal)
 import sfx_gen as G
 import timeline as T
+from dsp import (
+    SR,
+    Audio,
+    bp,
+    colored,
+    convolve_st,
+    dbg,
+    fades,
+    hp,
+    integrated,
+    lp,
+    make_ir,
+    modal,
+    momentary_max,
+    ns,
+    pan,
+    peq,
+    place,
+    rng,
+    shelf,
+    smooth_noise,
+    st,
+    tt,
+    widen,
+)
+from numpy.random import Generator
 
 N = ns(T.DUR)
 SFX_DB = -6.0
 
 
 class Cue:
-    def __init__(self, t, name, desc, gen, naive, kind="event", p=0.0, extra=0.0, lpf=None, send=0.12, group=None, cut=None):
+    def __init__(self, t: float, name: str, desc: str, gen: Callable[[], tuple[Audio, float]], naive: float, kind: str = "event", p: float = 0.0, extra: float = 0.0, lpf: float | None = None, send: float = 0.12, group: str | None = None, cut: float | None = None):
         self.t, self.name, self.desc, self.gen, self.naive = t, name, desc, gen, naive
         self.kind, self.p, self.extra, self.lpf, self.send, self.cut = kind, p, extra, lpf, send, cut
         self.group = group or name
@@ -29,7 +57,7 @@ def cues():
     add = C.append
 
     # ------------------------------------------------ ambience beds (not reduced by the -6 dB event rule)
-    def amb_day(dur, river=0.5, flags=0.25, seed=1):
+    def amb_day(dur: float, river: float = 0.5, flags: float = 0.25, seed: int = 1):
         def g():
             r = rng(seed)
             n = ns(dur)
@@ -64,7 +92,7 @@ def cues():
         if shot == 1 and t >= 3.5:
             g -= 3.0                                     # keep "...walking across it." on top
 
-        def gen(r=r, inten=inten, foot=foot, d=d):
+        def gen(r: Generator = r, inten: float = inten, foot: int = foot, d: float = d):
             x, pre = G.column_stomp(r, inten, foot, width=float(np.clip(5.0 / d, 0.15, 1.0)), boom_gain=0.6)
             return peq(x, 2400, 5.0, 0.7), pre
         add(Cue(t, "stomp", f"74 boots in step (shot {shot}, cam {d:.0f} m, stomp x{inten:.2f})", gen, -8,
@@ -172,7 +200,7 @@ def cues():
                 -5 if k < 2 else -4, p=0.3, send=0.22, group="hammer"))
 
     # ------------------------------------------------ tourists (shot 15): out-of-step strolling + light town murmur
-    for (t, i, x, z, sp) in T.tourist_steps():
+    for (t, _i, x, z, _sp) in T.tourist_steps():
         if t < 61.97 or t > T.DUR - 0.05:
             continue
         cam = T.tourist_cam(t)
@@ -188,18 +216,18 @@ def cues():
 
 
 # ================================================================ helpers for composite cues
-def _cut(gen, dur, fin, fout):
+def _cut(gen: Callable[[], tuple[Audio, float]], dur: float, fin: float, fout: float):
     def g():
         x, a = gen()
         return fades(x, fin, fout), a
     return g
 
 
-def _env(gen, dur, fin, fout):
+def _env(gen: Callable[[], tuple[Audio, float]], dur: float, fin: float, fout: float):
     return _cut(gen, dur, fin, fout)
 
 
-def _golden(dur, r):
+def _golden(dur: float, r: Generator):
     n = ns(dur)
     x = G.breeze(dur, r, 0.7, 0.1, 650)
     x += st(lp(bp(colored(n, r, 0.8), 150, 1400, 1), 1200) * 0.35)
@@ -209,7 +237,7 @@ def _golden(dur, r):
     return x
 
 
-def _flash(r):
+def _flash(r: Generator):
     dur = 0.75
     y = G.whoosh(dur, r, 0.33, 500, 4200, 0.9, 0.09, 0.4)
     t = tt(dur)
@@ -217,10 +245,10 @@ def _flash(r):
     return widen(y + boom, r, 12, 0.9), 0.33
 
 
-def _murmur(dur, r, voices, early=False):
+def _murmur(dur: float, r: Generator, voices: int, early: bool = False):
     n = ns(dur)
     out = np.zeros((2, n))
-    for v in range(voices):
+    for _ in range(voices):
         kind = r.uniform()
         base, scale = ((r.uniform(95, 140), r.uniform(0.95, 1.05)) if kind < 0.45 else
                        (r.uniform(175, 235), r.uniform(1.12, 1.2)) if kind < 0.85 else (r.uniform(260, 330), r.uniform(1.25, 1.35)))
@@ -228,13 +256,13 @@ def _murmur(dur, r, voices, early=False):
         y = lp(y, r.uniform(2200, 3600), 1) * r.uniform(0.3, 1.0)
         out += pan(y, r.uniform(-0.85, 0.85))
     if early:
-        for k in range(4):
+        for _ in range(4):
             h = G.hurrah(r, r.uniform(110, 230), r.uniform(1.0, 1.18))
             place(out, pan(lp(h, 3000, 1) * 0.5, r.uniform(-0.8, 0.8)), r.uniform(0.2, 1.6))
     return fades(out, 0.25, 0.8)
 
 
-def _cheer(dur, r):
+def _cheer(dur: float, r: Generator):
     n = ns(dur)
     t = np.arange(n) / SR
     out = np.zeros((2, n))
@@ -251,31 +279,31 @@ def _cheer(dur, r):
     return fades(out, 0.05, 0.5)
 
 
-def _bounces(r):
+def _bounces(r: Generator):
     y = np.zeros(ns(0.6))
-    for k, (tm, a) in enumerate([(0.0, 1.0), (0.11, 0.45), (0.19, 0.25), (0.24, 0.12)]):
+    for tm, a in [(0.0, 1.0), (0.11, 0.45), (0.19, 0.25), (0.24, 0.12)]:
         c = G.clink(r, r.uniform(2600, 3400), 0.12) * a
         y[ns(tm): ns(tm) + len(c)] += c[: len(y) - ns(tm)]
     return y
 
 
-def _scuffle(r):
+def _scuffle(r: Generator):
     y = np.zeros((2, ns(0.6)))
-    for k in range(18):
+    for _ in range(18):
         s = G.stroll_step(r, r.uniform(0.6, 1.2)) * r.uniform(0.3, 1.0)
         place(y, pan(s, r.uniform(-0.6, 0.6)), r.uniform(0, 0.3))
     return y
 
 
-def _whoas(r):
+def _whoas(r: Generator):
     out = np.zeros((2, ns(0.75)))
-    for v in range(9):
+    for _ in range(9):
         w = G.whoa(r, dur=r.uniform(0.35, 0.5))
         place(out, pan(w * r.uniform(0.4, 1.0), r.uniform(-0.8, 0.8)), r.uniform(0.0, 0.18))
     return out
 
 
-def _splashes(r):
+def _splashes(r: Generator):
     out = np.zeros((2, ns(2.8)))
     for k, (p, g, dt) in enumerate([(0.0, 1.0, 0.0), (-0.55, 0.75, 0.025), (0.5, 0.7, 0.04), (-0.3, 0.55, 0.06), (0.35, 0.5, 0.075), (0.75, 0.35, 0.09)]):
         s = G.splash_big(r)
@@ -285,7 +313,7 @@ def _splashes(r):
     return out
 
 
-def _oofs(r):
+def _oofs(r: Generator):
     out = np.zeros((2, ns(0.9)))
     kinds = ["oof", "oof", "ugh", "oh", "oof", "ow", "ugh", "oof", "oh", "oof", "ugh", "ow"]
     for v, k in enumerate(kinds):
@@ -295,7 +323,7 @@ def _oofs(r):
     return out
 
 
-def _groans(r, parts):
+def _groans(r: Generator, parts: Sequence[tuple[float, str, float]]):
     out = np.zeros((2, ns(0.9)))
     for tm, kd, g in parts:
         o = G.oof(r, kd, base=r.uniform(90, 125), scale=r.uniform(0.95, 1.05))
@@ -303,9 +331,9 @@ def _groans(r, parts):
     return out
 
 
-def _debris(r):
+def _debris(r: Generator):
     out = np.zeros((2, ns(1.2)))
-    for k in range(7):
+    for _ in range(7):
         knock = modal(0.3, [(r.uniform(180, 320), 1.0, 0.04), (r.uniform(450, 900), 0.6, 0.02), (r.uniform(1200, 2400), 0.3, 0.01)], r)
         sp = G.bubbles(0.3, r, 120, 400, 2200, (0.005, 0.02), np.exp(-tt(0.3) / 0.08)) * 0.5
         place(out, pan((knock + sp) * r.uniform(0.3, 1.0), r.uniform(-0.8, 0.8)), r.uniform(0, 0.8))
@@ -313,7 +341,7 @@ def _debris(r):
 
 
 # ================================================================ render
-def render(v_ref, on_event=None):
+def render(v_ref: float, on_event: Callable[[Cue, Audio, float], None] | None = None):
     """v_ref = integrated loudness of the voice stem (stereo). Returns (stereo stem, cue list with measured levels).
     on_event(cue, x, t0) is called with every placed (dry) event, for analysis."""
     C = cues()

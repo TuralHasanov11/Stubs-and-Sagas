@@ -3,15 +3,24 @@
 # own 4x-oversampled look-ahead limiter for <= -1 dBTP, exactly 67.500 s / 48 kHz / stereo / 24-bit.
 # Writes mix.wav + stem_voice/music/sfx.wav (at mix gain, pre-limiter), cues.md (every SFX event, music map,
 # loudness report). Rendered stems are cached in _cache/ so a crash never costs a full re-render.
-import os
-import sys
-import time
+from __future__ import annotations
+
 import json
+import os
 import subprocess
+import time
+from collections.abc import Callable
+from typing import Any
+
 import numpy as np
-from scipy import ndimage, signal
-from dsp import (SR, ns, st, dbg, read_wav, write_wav, integrated, momentary, momentary_max, short_term, lra, true_peak, fades)
+import scipy.ndimage as _ndimage
+import scipy.signal as _signal
 import timeline as T
+from dsp import SR, Audio, dbg, fades, integrated, lra, momentary, ns, read_wav, short_term, st, true_peak, write_wav
+
+# scipy ships without type information
+ndimage: Any = _ndimage
+signal: Any = _signal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -41,11 +50,11 @@ REPORT = [("hook (1)", 0.0, _s(1)[1]), ("town (2)", *_s(2)), ("march (3)", *_s(3
           ("tourists (15)", _s(15)[0], T.DUR)]
 
 
-def log(*a):
+def log(*a: object):
     print(f"[{time.strftime('%H:%M:%S')}]", *a, flush=True)
 
 
-def cached(name, fn):
+def cached(name: str, fn: Callable[[], Audio]):
     os.makedirs(CACHE, exist_ok=True)
     p = os.path.join(CACHE, name + ".npy")
     if os.path.exists(p):
@@ -66,7 +75,7 @@ def load_voice():
     return st(out)
 
 
-def speech_spans(words, merge=0.3):
+def speech_spans(words: list[dict[str, Any]], merge: float = 0.3):
     sp = []
     for w in words:
         s, e = float(w["s"]), float(w["e"])
@@ -77,7 +86,7 @@ def speech_spans(words, merge=0.3):
     return sp
 
 
-def duck_db(spans, depth=DUCK_DB, pre=0.08, post=0.12, att=0.07, rel=0.45):
+def duck_db(spans: list[list[float]], depth: float = DUCK_DB, pre: float = 0.08, post: float = 0.12, att: float = 0.07, rel: float = 0.45):
     ctrl = 1000
     nc = int(T.DUR * ctrl) + 2
     va = np.zeros(nc)
@@ -94,7 +103,7 @@ def duck_db(spans, depth=DUCK_DB, pre=0.08, post=0.12, att=0.07, rel=0.45):
 
 
 # ================================================================ music level automation
-def section_db(m_ducked, v):
+def section_db(m_ducked: Audio, v: Audio):
     import music
     secs = music.SECTIONS
     gains = {}
@@ -128,7 +137,7 @@ def section_db(m_ducked, v):
 
 
 # ================================================================ limiter
-def limiter(x, ceil_db=CEIL_DBTP, look=0.003, rel=0.08):
+def limiter(x: Audio, ceil_db: float = CEIL_DBTP, look: float = 0.003, rel: float = 0.08):
     """4x-oversampled peak detection, look-ahead min filter, release one-pole, centred smoothing -> gain curve"""
     c = dbg(ceil_db)
     n = x.shape[1]
@@ -161,12 +170,12 @@ def limiter(x, ceil_db=CEIL_DBTP, look=0.003, rel=0.08):
 
 
 # ================================================================ report helpers
-def lufs(x):
+def lufs(x: Audio):
     v = integrated(x)
     return v if np.isfinite(v) else -99.0
 
 
-def section_table(v, m, s, words):
+def section_table(v: Audio, m: Audio, s: Audio, words: list[dict[str, Any]]):
     Mv, Mb = momentary(v), momentary(m + s)
     tc = np.arange(len(Mv)) * 0.01 + 0.2                   # centre of each 400 ms window
     speak = np.zeros(len(tc), bool)                        # window centred on a spoken word, voice actually present
@@ -184,7 +193,7 @@ def section_table(v, m, s, words):
     return rows
 
 
-def ffmpeg_ebur(path):
+def ffmpeg_ebur(path: str):
     try:
         r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-af", "ebur128=peak=true", "-f", "null", "-"],
                            capture_output=True, text=True, timeout=300)
@@ -216,7 +225,7 @@ def main():
     b = music.build()
 
     def _m():
-        out, levels = music.render(b, ref=-20.0)
+        out, _levels = music.render(b, ref=-20.0)
         return out
     m_raw = cached("music_raw", _m)
     log("music rendered", f"{lufs(m_raw):.2f} LUFS raw")
@@ -246,6 +255,7 @@ def main():
     # ---------------- master
     mix0 = v + m + s_st
     G = TARGET_LUFS - lufs(mix0)
+    y, g3 = mix0, np.ones(N)
     for it in range(5):
         y, g3 = limiter(mix0 * dbg(G))
         L = lufs(y)
@@ -281,7 +291,7 @@ def main():
     log(f"done in {time.time() - t_start:.0f} s")
 
 
-def write_cues(C, b, st_, rows, eb, v_ref, G):
+def write_cues(C: list[Any], b: Any, st_: dict[str, Any], rows: list[tuple[Any, ...]], eb: str, v_ref: float, G: float):
     vI = v_ref + G
     L = []
     w = L.append

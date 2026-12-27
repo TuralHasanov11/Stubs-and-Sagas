@@ -2,13 +2,16 @@
 # creaks, chain rattle and groan, bolt strain, metal snap/ping, chain whip, timber tearing, wood crack, big splash,
 # droplets, river water, formant-synthesized crowd voices (oofs, whoa, murmur, hurrah) + applause, birds, crickets,
 # breeze, swing squeaks, pushes, hammer on a sign, strolling footsteps, whooshes.
+from __future__ import annotations
+
+from collections.abc import Sequence
+
 import numpy as np
-from scipy import signal
-from dsp import (SR, TAU, ns, tt, rng, lp, hp, bp, reson, resbank, peq, colored, smooth_noise, ramp, fades, shape,
-                 phase, modal, impulse_train, pan, st, widen)
+from dsp import SR, TAU, Audio, bp, colored, fades, hp, lp, modal, ns, pan, peq, phase, resbank, reson, shape, smooth_noise, st, tt, widen
+from numpy.random import Generator
 
 
-def _place_mono(buf, x, t):
+def _place_mono(buf: Audio, x: Audio, t: float):
     i = ns(t)
     a, b = max(0, i), min(len(buf), i + len(x))
     if b > a:
@@ -16,10 +19,10 @@ def _place_mono(buf, x, t):
 
 
 # ================================================================ creak engine (stick-slip friction)
-def stick_slip(dur, rate, r, jitter=0.12, amp=None, accel_noise=0.0):
+def stick_slip(dur: float, rate: float | Audio, r: Generator, jitter: float = 0.12, amp: Audio | None = None, accel_noise: float = 0.0):
     """impulse train whose instantaneous rate follows `rate` (array or float, Hz); returns (impulses, times)"""
     n = ns(dur)
-    rt = np.full(n, rate, float) if np.isscalar(rate) else np.interp(np.arange(n), np.linspace(0, n - 1, len(rate)), rate)
+    rt = np.full(n, rate, float) if not isinstance(rate, np.ndarray) else np.interp(np.arange(n), np.linspace(0, n - 1, len(rate)), rate)
     x = np.zeros(n)
     t = r.uniform(0, 1.0 / max(rt[0], 1))
     while t < dur:
@@ -38,7 +41,7 @@ CHAIN = [(190, 28, 0.9), (430, 34, 1.0), (760, 38, 0.8), (1180, 42, 0.6), (1720,
 SMALLMETAL = [(1850, 40, 1.0), (3100, 45, 0.8), (4600, 50, 0.6), (6900, 55, 0.35)]
 
 
-def creak(dur, r, rate0=110, rate1=180, modes=WOOD, shape_pts=None, rough=0.12, noise=0.05, scale=1.0):
+def creak(dur: float, r: Generator, rate0: float = 110, rate1: float = 180, modes: Sequence[tuple[float, float, float]] = WOOD, shape_pts: Sequence[tuple[float, float]] | None = None, rough: float = 0.12, noise: float = 0.05, scale: float = 1.0):
     """wooden/metal creak: friction impulses exciting a resonator bank; rate glides rate0 -> rate1 (with a bend)"""
     n = ns(dur)
     u = np.linspace(0, 1, 64)
@@ -52,9 +55,9 @@ def creak(dur, r, rate0=110, rate1=180, modes=WOOD, shape_pts=None, rough=0.12, 
     return fades(y, 0.004, 0.03)
 
 
-def clink(r, f0=None, dur=0.12, bright=1.0):
+def clink(r: Generator, f0: float | None = None, dur: float = 0.12, bright: float = 1.0):
     """one small metal-on-metal clink (chain link, buckle, canteen)"""
-    f0 = f0 or np.exp(r.uniform(np.log(1800), np.log(5200)))
+    f0 = f0 or float(np.exp(r.uniform(np.log(1800), np.log(5200))))
     modes = [(f0, 1.0, r.uniform(0.012, 0.03)), (f0 * r.uniform(2.3, 2.9), 0.5 * bright, 0.01), (f0 * r.uniform(3.9, 5.1), 0.25 * bright, 0.006)]
     y = modal(dur, modes, r)
     t = tt(dur)
@@ -62,7 +65,7 @@ def clink(r, f0=None, dur=0.12, bright=1.0):
     return y
 
 
-def rattle(dur, r, density=30.0, env=None, heavy=False):
+def rattle(dur: float, r: Generator, density: float = 30.0, env: Audio | None = None, heavy: bool = False):
     """chain / kit rattle: a cloud of clinks"""
     n = ns(dur)
     y = np.zeros(n)
@@ -79,7 +82,7 @@ def rattle(dur, r, density=30.0, env=None, heavy=False):
 
 
 # ================================================================ marching boots
-def boot(r, hard=1.0):
+def boot(r: Generator, hard: float = 1.0):
     """one hobnailed boot heel on a wooden plank"""
     dur = 0.22
     t = tt(dur)
@@ -93,7 +96,7 @@ def boot(r, hard=1.0):
     return thump + plank + slap + click
 
 
-def column_stomp(r, intensity=1.0, foot=0, boots=30, spread=0.007, width=0.6, boom_gain=1.0):
+def column_stomp(r: Generator, intensity: float = 1.0, foot: int = 0, boots: int = 30, spread: float = 0.007, width: float = 0.6, boom_gain: float = 1.0):
     """74 men landing the same foot together: ~30 audible boots with tiny timing spread + deck boom + kit jingle"""
     dur = 0.6
     out = np.zeros((2, ns(dur)))
@@ -116,7 +119,7 @@ def column_stomp(r, intensity=1.0, foot=0, boots=30, spread=0.007, width=0.6, bo
     return out, pre
 
 
-def deck_flex(r, a):
+def deck_flex(r: Generator, a: float):
     """the deck answers a footfall once it is bouncing: low flex 'whump', plank creak on the rebound, hangers rattle"""
     dur = 0.75
     n = ns(dur)
@@ -130,7 +133,7 @@ def deck_flex(r, a):
     return widen(y, r, 13, 0.6)
 
 
-def chain_groan(dur, r, i0=0.2, i1=1.0, rate0=22, rate1=40, beats=None, t0=0.0):
+def chain_groan(dur: float, r: Generator, i0: float = 0.2, i1: float = 1.0, rate0: float = 22, rate1: float = 40, beats: Sequence[float] | None = None, t0: float = 0.0):
     """iron chains under rising tension: slow stick-slip through metal modes + a low moan; swells on each footfall"""
     n = ns(dur)
     t = np.arange(n) / SR
@@ -146,13 +149,13 @@ def chain_groan(dur, r, i0=0.2, i1=1.0, rate0=22, rate1=40, beats=None, t0=0.0):
     y = resbank(x, [(f * r.uniform(0.97, 1.03), q, g) for f, q, g in CHAIN])
     moan_f = np.linspace(48, 72, n) * (1 + 0.03 * smooth_noise(n, r, 1.5))
     ph = phase(moan_f)
-    moan = sum(np.sin(k * ph) / k for k in range(1, 14))
+    moan = np.asarray(sum(np.sin(k * ph) / k for k in range(1, 14)))
     moan = bp(moan, 180, 900, 2) * env * 0.4
     return fades(y + moan, 0.2, 0.05)
 
 
 # ================================================================ metal / bolt
-def bolt_strain(r, a=1.0, dur=0.32):
+def bolt_strain(r: Generator, a: float = 1.0, dur: float = 0.32):
     c = creak(dur, r, r.uniform(320, 420) * (0.9 + 0.3 * a), r.uniform(520, 760) * (0.9 + 0.3 * a), SMALLMETAL,
               [(0, 0), (0.2, 1), (0.75, 0.7), (1, 0)], rough=0.1, noise=0.02)
     tick = clink(r, r.uniform(2500, 3800), 0.08) * 0.6
@@ -161,7 +164,7 @@ def bolt_strain(r, a=1.0, dur=0.32):
     return y
 
 
-def bolt_snap(r):
+def bolt_snap(r: Generator):
     """bolt shears: crack + two bolt halves ringing as they fly (slight Doppler drop) + release thunk + chain jolt"""
     dur = 1.6
     n = ns(dur)
@@ -184,7 +187,7 @@ def bolt_snap(r):
     return fades(y, 0.0, 0.1)
 
 
-def whoosh(dur, r, peak=0.3, f_lo=350, f_hi=2200, width=0.8, tail=0.25, air=0.15):
+def whoosh(dur: float, r: Generator, peak: float = 0.3, f_lo: float = 350, f_hi: float = 2200, width: float = 0.8, tail: float = 0.25, air: float = 0.15):
     """noise whoosh: band centre and level rise to `peak` then fall (ease-out burst when peak is early)"""
     n = ns(dur)
     nz = colored(n, r, 0.6)
@@ -196,7 +199,7 @@ def whoosh(dur, r, peak=0.3, f_lo=350, f_hi=2200, width=0.8, tail=0.25, air=0.15
     return fades(y, 0.005, 0.04)
 
 
-def chain_whip(r):
+def chain_whip(r: Generator):
     """the snapped backstay whipping up: fast swish + rattle along it + heavy clank as it flops"""
     y = whoosh(0.75, r, peak=0.07, f_lo=500, f_hi=2600, width=0.7, tail=0.18, air=0.3)
     ratt = rattle(0.6, r, 90, np.exp(-np.linspace(0, 1, ns(0.6)) * 2.2), heavy=True) * 0.5
@@ -208,7 +211,7 @@ def chain_whip(r):
 
 
 # ================================================================ timber + water
-def timber_tear(r, dur=0.8):
+def timber_tear(r: Generator, dur: float = 0.8):
     """the near half tearing loose: big low creak + splintering crackle that thickens"""
     n = ns(dur)
     t = np.arange(n) / SR
@@ -225,7 +228,7 @@ def timber_tear(r, dur=0.8):
     return c + 0.5 * cr
 
 
-def wood_crack(r):
+def wood_crack(r: Generator):
     """deck slamming down: splintering crack burst + heavy timber boom"""
     dur = 1.2
     n = ns(dur)
@@ -241,7 +244,7 @@ def wood_crack(r):
     return y + boom
 
 
-def bubbles(dur, r, rate, f_lo=300, f_hi=2500, tau=(0.008, 0.035), env=None, rise=(4, 12)):
+def bubbles(dur: float, r: Generator, rate: float | Audio, f_lo: float = 300, f_hi: float = 2500, tau: tuple[float, float] = (0.008, 0.035), env: Audio | None = None, rise: tuple[float, float] = (4, 12)):
     """Minnaert-style bubble 'plinks': damped sines gliding up"""
     n = ns(dur)
     y = np.zeros(n)
@@ -249,7 +252,7 @@ def bubbles(dur, r, rate, f_lo=300, f_hi=2500, tau=(0.008, 0.035), env=None, ris
     while tm < dur:
         k = ns(tm)
         a = 1.0 if env is None else env[min(k, n - 1)]
-        rr = rate if np.isscalar(rate) else rate[min(k, n - 1)]
+        rr = float(rate[min(k, n - 1)]) if isinstance(rate, np.ndarray) else rate
         if a > 0.01:
             f0 = np.exp(r.uniform(np.log(f_lo), np.log(f_hi)))
             ta = r.uniform(*tau)
@@ -262,7 +265,7 @@ def bubbles(dur, r, rate, f_lo=300, f_hi=2500, tau=(0.008, 0.035), env=None, ris
     return y
 
 
-def splash_big(r):
+def splash_big(r: Generator):
     """the near half of the deck + 70 soldiers hitting two feet of water: thump, slap, body, bubble cloud, spray"""
     dur = 2.6
     n = ns(dur)
@@ -280,10 +283,9 @@ def splash_big(r):
     return fades(thump + slap + body + bub + spray, 0.0, 0.3)
 
 
-def water_bed(dur, r, close=1.0, slosh_rate=0.8):
+def water_bed(dur: float, r: Generator, close: float = 1.0, slosh_rate: float = 0.8):
     """river around the soldiers sitting in it: flow noise, babble, lapping, sloshes, drips"""
     n = ns(dur)
-    t = np.arange(n) / SR
     out = np.zeros((2, n))
     for ch in range(2):
         lap = 0.65 + 0.35 * smooth_noise(n, r, 0.5)
@@ -313,7 +315,7 @@ VOW = {"a": (730, 1090, 2440, 3400), "o": (570, 840, 2410, 3400), "u": (300, 870
 BWS = np.array([85.0, 110.0, 160.0, 220.0])
 
 
-def vox(f0, forms, amp, r, scale=1.0, tilt=1.15, breath=0.12, fmax=5500.0, jitter=0.012):
+def vox(f0: Audio, forms: Audio, amp: Audio, r: Generator, scale: float = 1.0, tilt: float = 1.15, breath: float = 0.12, fmax: float = 5500.0, jitter: float = 0.012):
     """additive source-filter voice: f0 (n,), forms (n, 4) formant tracks, amp (n,) -> mono"""
     n = len(f0)
     jit = 1 + jitter * smooth_noise(n, r, 18.0)
@@ -333,12 +335,12 @@ def vox(f0, forms, amp, r, scale=1.0, tilt=1.15, breath=0.12, fmax=5500.0, jitte
     return y * amp
 
 
-def _track(n, pts, t_rel):
+def _track(n: int, pts: Sequence[tuple[float, float]], t_rel: Audio):
     """pts = [(time_s, value)] -> per-sample curve"""
     return np.interp(t_rel, [p[0] for p in pts], [p[1] for p in pts])
 
 
-def vowel_track(n, segs):
+def vowel_track(n: int, segs: Sequence[tuple[float, str]]):
     """segs = [(time_s, vowel)] -> (n, 4) formant tracks with smooth transitions"""
     t = np.arange(n) / SR
     out = np.zeros((n, 4))
@@ -347,7 +349,7 @@ def vowel_track(n, segs):
     return out
 
 
-def oof(r, kind="oof", base=None, scale=None):
+def oof(r: Generator, kind: str = "oof", base: float | None = None, scale: float | None = None):
     """one man's impact grunt: 'oof', 'ugh', 'oh', 'ow' (falling pitch, pushed air, fricative / glottal end)"""
     base = base or r.uniform(95, 150)
     scale = scale or r.uniform(0.95, 1.1)
@@ -378,7 +380,7 @@ def oof(r, kind="oof", base=None, scale=None):
     return fades(y, 0.002, 0.02)
 
 
-def whoa(r, base=None, dur=None):
+def whoa(r: Generator, base: float | None = None, dur: float | None = None):
     base = base or r.uniform(105, 165)
     d = dur or r.uniform(0.38, 0.55)
     n = ns(d)
@@ -389,7 +391,7 @@ def whoa(r, base=None, dur=None):
     return vox(f0, forms, amp, r, r.uniform(0.95, 1.1), tilt=1.0, breath=0.25)
 
 
-def babble(dur, r, base, scale, rate=4.2, active=0.75, fmax=3600):
+def babble(dur: float, r: Generator, base: float, scale: float, rate: float = 4.2, active: float = 0.75, fmax: float = 3600):
     """one person talking far away: random syllables, consonant puffs, pauses"""
     n = ns(dur)
     t = np.arange(n) / SR
@@ -417,7 +419,7 @@ def babble(dur, r, base, scale, rate=4.2, active=0.75, fmax=3600):
     return y + cons
 
 
-def hurrah(r, base, scale, kid=False):
+def hurrah(r: Generator, base: float, scale: float, kid: bool = False):
     """one 'hurrah!' / 'hooray!' / 'hey!'"""
     kind = r.integers(3)
     if kind == 0:   # hur-RAH
@@ -441,10 +443,10 @@ def hurrah(r, base, scale, kid=False):
     return vox(f0, forms, amp, r, scale, tilt=0.9 if not kid else 0.95, breath=0.3) + h
 
 
-def applause(dur, r, people=36, env=None):
+def applause(dur: float, r: Generator, people: int = 36, env: Audio | None = None):
     n = ns(dur)
     out = np.zeros((2, n))
-    for p in range(people):
+    for _ in range(people):
         rate = r.uniform(3.6, 5.6)
         fc = r.uniform(900, 2600)
         cup = r.uniform(0.0, 0.6)
@@ -467,7 +469,7 @@ def applause(dur, r, people=36, env=None):
 
 
 # ================================================================ nature
-def bird_chirps(dur, r, density=0.5, kind="sparrow"):
+def bird_chirps(dur: float, r: Generator, density: float = 0.5, kind: str = "sparrow"):
     """sparse distant birds: sparrow chips or a blackbird-like fluting phrase"""
     n = ns(dur)
     y = np.zeros(n)
@@ -494,11 +496,11 @@ def bird_chirps(dur, r, density=0.5, kind="sparrow"):
     return y
 
 
-def crickets(dur, r, voices=3):
+def crickets(dur: float, r: Generator, voices: int = 3):
     n = ns(dur)
     y = np.zeros(n)
     t = np.arange(n) / SR
-    for v in range(voices):
+    for _ in range(voices):
         f = r.uniform(4200, 4900)
         pulse = (np.sin(TAU * r.uniform(28, 34) * t) > 0.2).astype(float)
         chirp = (np.sin(TAU * r.uniform(1.6, 2.4) * t + r.uniform(0, TAU)) > 0.55).astype(float)
@@ -507,7 +509,7 @@ def crickets(dur, r, voices=3):
     return y
 
 
-def breeze(dur, r, level=1.0, gust=0.18, bright=900):
+def breeze(dur: float, r: Generator, level: float = 1.0, gust: float = 0.18, bright: float = 900):
     n = ns(dur)
     out = np.zeros((2, n))
     g = 0.6 + 0.4 * smooth_noise(n, r, gust)
@@ -518,16 +520,15 @@ def breeze(dur, r, level=1.0, gust=0.18, bright=900):
     return out
 
 
-def flag_flutter(dur, r):
+def flag_flutter(dur: float, r: Generator):
     n = ns(dur)
-    t = np.arange(n) / SR
     rate = 5.5 + 1.5 * smooth_noise(n, r, 0.3)
     m = 0.5 + 0.5 * np.sin(phase(rate))
     return bp(r.standard_normal(n), 300, 3000, 1) * m ** 3 * (0.5 + 0.5 * smooth_noise(n, r, 0.2))
 
 
 # ================================================================ park, sign, tourists
-def swing_squeak(r, a=1.0, fwd=True):
+def swing_squeak(r: Generator, a: float = 1.0, fwd: bool = True):
     """playground swing hanger squeak through the bottom of the arc ('eee' forward, 'aww' back)"""
     d = 0.22 + 0.2 * a
     lo, hi = (520, 760) if fwd else (380, 470)
@@ -536,7 +537,7 @@ def swing_squeak(r, a=1.0, fwd=True):
     return c
 
 
-def push_thump(r):
+def push_thump(r: Generator):
     d = 0.3
     t = tt(d)
     th = lp(r.standard_normal(len(t)), 350, 2) * np.exp(-t / 0.035) * 1.5
@@ -547,7 +548,7 @@ def push_thump(r):
     return y
 
 
-def hammer_hit(r, big=1.0):
+def hammer_hit(r: Generator, big: float = 1.0):
     """officer's hammer: steel on nail head ('tink') + wooden sign 'thock' + post thump"""
     d = 0.9
     t = tt(d)
@@ -559,7 +560,7 @@ def hammer_hit(r, big=1.0):
     return fades((tink * 0.8 + sign * 1.2 + hit + post) * big, 0.0, 0.1)
 
 
-def stroll_step(r, scuff=0.5):
+def stroll_step(r: Generator, scuff: float = 0.5):
     d = 0.3
     t = tt(d)
     heel = np.exp(-t / 0.03) * np.sin(phase(r.uniform(90, 130) * (1 + 0.15 * np.exp(-t / 0.01))))

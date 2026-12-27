@@ -30,7 +30,7 @@ User rules that apply:
 - Final export 2K vertical: 1440x2560, `--scale 1.3333`.
 - Opus max verifies every check.
 - Save after every step.
-- Every published video is delivered with 3 titles and a description in four languages (see step 13).
+- Every published video is delivered with a thumbnail (see step 13), and with 3 titles and a description in four languages (see step 14).
 - "Just do it" once the script is approved.
 
 ## Saga style: the default for every new short (the owner approved it on 2026-12-27)
@@ -156,13 +156,19 @@ much slower, count the painted pixels first; the graphics card and the scenery w
       `npx remotion render <skill-root>/templates/outro/index.tsx SagaOutro out/outro/video.mp4 --codec h264 --crf 14`,
       `ffmpeg -i out/outro/video.mp4 -i out/outro/mix.wav -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 320k -movflags +faststart <skill-root>/templates/outro/outro.mp4`.
       `LIKE_AT`, `SUB_AT` and `NAME_AT` in `Outro.tsx` and the times at the top of `outro_audio.py` must stay the same as the spoken words.
-13. **Titles and description (required for every video that will be published; skip it for private tests).** Once the outro check printed `PASS`, without asking first:
+13. **Thumbnail (required for every video that will be published; skip it for private tests).** One 1080x1920 picture, the same for YouTube and Instagram.
+    - Pick the strongest moment of the story: one big figure (at most two) with a clear face and a strong pose. Do not take a frame of the video as it is. In `stage.ts` fill in `THUMB`: the time (light and sky), the figures with their own exaggerated pose, and a close camera. Leave the top 45 % free for the words, and keep the prop that tells the story inside the picture. Example: `THUMB` and `ThorTestThumb` in `src/videos/thor_test/`.
+    - Register `<Name>Thumb` (1 frame, 1080x1920) and render it: `npx remotion still src/index.ts <Name>Thumb out/<name>/thumb/still.png --gl=angle`.
+    - Add 2-4 words: `py -3.12 scripts/thumbnail.py out/<name>/thumb/still.png "TWO TO FOUR WORDS" out/<name>/thumb/thumbnail.jpg --accent WORD`. The words add to the title instead of repeating it, and must be true to the story. English only.
+    - Look at the picture and at `thumbnail_check.jpg` (phone size and Instagram's 3:4 grid). At phone size you must see at once who it is, what is happening, and read the words. Move the camera and render again until that works.
+    - For `metadata.json`, note `thumbnailMs`: the moment of the finished video that looks most like the thumbnail, in milliseconds.
+14. **Titles and description (required for every video that will be published; skip it for private tests).** Once the outro check printed `PASS`, without asking first:
     - Call the `generate-video-title` skill with the video's name. It writes 3 titles in English, German, Russian and Turkish and marks the recommended one.
     - Then call the `generate-video-description` skill for the recommended title. It writes one description in the same four languages.
     - Both read `out/<name>/SCRIPT.md` and save to `out/<name>/youtube-titles-and-descriptions.md`. Check that the file has the `## Titles`, `## Description A` and `## Before uploading` sections.
     - If the user later picks another title, call `generate-video-description` again for that title.
-    - In the scheduled video session, `automation/scheduled-task-prompt.md` part 3 also asks for these texts: make them once, and build `metadata.json` from this file.
-14. **Deliver.** Only after the motion, caption and outro checks printed `PASS` (or a calm moment is explained); quote the `MOTION`, `CAPTIONS n/n` and `OUTRO` lines in the delivery message. SendUserFile the final mp4 (the one with the outro). In the same message give the 3 English titles (recommended one marked), the English description, the path of the titles file and its "Before uploading" to-dos. Then update memory, write notes.
+    - In the daily session, `automation/session-prompt.md` part 4 asks for these texts: make them once, and build `metadata.json` from this file.
+15. **Deliver.** Only after the motion, caption and outro checks printed `PASS` (or a calm moment is explained); quote the `MOTION`, `CAPTIONS n/n` and `OUTRO` lines in the delivery message. SendUserFile the final mp4 (the one with the outro) and the thumbnail. In the same message give the 3 English titles (recommended one marked), the English description, the path of the titles file and its "Before uploading" to-dos. Then update memory, write notes.
 
 ## Final look values (bridge after 4 verifier rounds; all in `templates/bridge/`)
 These values are still the base of ink, lens blur, bloom and grade in the Saga style, which starts from

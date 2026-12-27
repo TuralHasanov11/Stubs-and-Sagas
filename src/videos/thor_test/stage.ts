@@ -131,6 +131,7 @@ const magniAt = (t: number): Actor => {
 };
 
 export const castAt = (t: number): Actor[] => {
+  if (thumbOn) return THUMB.cast;
   if (t < cutDuel) return [giantAt(t)];
   if (t < crash) { const c = [thorAt(t)]; if (t < whip + 0.35) c.push(giantAt(t)); if (t > topple) c.push(topplingAt(t)); return c; }
   const c = [odinAt(t), lokiAt(t), thorDown(t)];
@@ -242,7 +243,18 @@ const CAM: CamKey[] = [
   { t: toss - 0.02, d: 0.6, s: (t) => S({ x: CX - 0.42, y: 0.85, d: 8.4 * drift(t, toss + 0.6, 0.05), px: -0.3, py: -0.1, roll: 0 }) },
 ];
 const KICK: [number, number][] = [[B.roar + 0.08, 0.5], [land, 1.3], [strike + 0.06, 0.5], [giantThrows + 0.07, 0.6], [clash, 1.5], [crack, 1.5], [shard, 0.8], [crash, 1.6], [toss, 0.6], [thud, 1.0], ...B.knocks.map((k) => [k, 0.25] as [number, number]), ...B.heaves.map((k) => [k + 0.12, 0.18] as [number, number])];
+/** The thumbnail: one frozen moment, posed and framed for a small picture (composition <Name>Thumb). Big figure, clear face,
+ *  empty space at the top for the words. `t` picks the light, the sky and everything else around the figures. */
+export const THUMB = {
+  t: strike - 0.02,
+  cast: [{ ...thorAt(strike - 0.02), p: { ...thorAt(strike - 0.02).p, mood: "roar" as const } }],
+  cam: S({ x: TX - 0.42, y: 1.62, d: 3.45, px: 0.5, py: -0.7, roll: 0.07, fov: 46 }),
+};
+let thumbOn = false;
+export const setThumb = (on: boolean) => { thumbOn = on; };
+
 export const camAt = (t: number): Cam => {
+  if (thumbOn) return THUMB.cam;
   let c = CAM[0].s(t);
   for (let i = 1; i < CAM.length; i++) { const k = CAM[i]; if (t < k.t) break; c = k.d ? mixCam(c, k.s(t), glide((t - k.t) / k.d)) : k.s(t); }
   let a = 0;

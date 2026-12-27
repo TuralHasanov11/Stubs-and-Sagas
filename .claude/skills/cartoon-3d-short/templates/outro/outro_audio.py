@@ -2,7 +2,10 @@
 
 Usage: py -3.12 outro_audio.py <out.wav>      (reads voice.wav next to this file; times match Outro.tsx)
 """
+from __future__ import annotations
+
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -12,7 +15,7 @@ from scipy.ndimage import maximum_filter1d, uniform_filter1d
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "audio"))
 sys.dont_write_bytecode = True
-from dsp import SR, convolve_st, dbg, fades, hp, integrated, lp, make_ir, momentary_max, norm_to, ns, pan, place, read_wav, rng, tt, true_peak, write_wav  # noqa: E402
+from dsp import Audio, SR, convolve_st, dbg, fades, hp, integrated, lp, make_ir, momentary_max, norm_to, ns, pan, place, read_wav, rng, tt, true_peak, write_wav  # noqa: E402
 import instruments as I  # noqa: E402
 import sfx_gen as S  # noqa: E402
 
@@ -23,7 +26,7 @@ r = rng(11)
 voice, sfx, music = (np.zeros((2, N)) for _ in range(3))
 
 
-def fx(x, t, lufs, p=0.0):
+def fx(x: Audio, t: float, lufs: float, p: float = 0.0):
     x = pan(x, p) if np.ndim(x) == 1 else x
     place(sfx, norm_to(np.pad(x, ((0, 0), (0, max(0, ns(0.45) - x.shape[1])))), lufs), t)
 
@@ -56,7 +59,7 @@ for k in range(9):
 
 
 # fanfare in C major: pick-up, a chord on each button, the final chord on the channel name
-def chord(notes, t, dur, vel, kind="stab"):
+def chord(notes: Sequence[int], t: float, dur: float, vel: float, kind: str = "stab"):
     for k, m in enumerate(notes):
         place(music, pan(I.brass(I.m2f(m), dur, vel, r, kind), -0.5 + k / max(1, len(notes) - 1)), t, 0.22)
 
@@ -79,7 +82,7 @@ music = norm_to(music, -22, "integrated")
 
 # duck the music under the voice, light shared room, level, peak limit
 a = np.exp(-1 / (0.06 * SR))
-env = signal.lfilter([1 - a], [1, -a], np.abs(voice[0]))
+env = np.asarray(signal.lfilter([1 - a], [1, -a], np.abs(voice[0])))
 music *= 1 - 0.5 * np.clip(env / 0.06, 0, 1)
 mix = voice + sfx + music + convolve_st(sfx + 0.8 * music, make_ir(0.8, 5)) * dbg(-20)
 mix *= dbg(-15 - integrated(mix))

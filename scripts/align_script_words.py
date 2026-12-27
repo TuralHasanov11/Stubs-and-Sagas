@@ -33,7 +33,7 @@ def main() -> None:
                 sw.append((tok, si))
     a = [norm(t) for t, _ in sw]
     b = [norm(h["w"]) for h in heard]
-    times = [None] * len(sw)
+    times: list[list[float]] = [[0.0, 0.0] for _ in sw]
     sm = difflib.SequenceMatcher(a=a, b=b, autojunk=False)
     blocks = sm.get_opcodes()
     for tag, i0, i1, j0, j1 in blocks:

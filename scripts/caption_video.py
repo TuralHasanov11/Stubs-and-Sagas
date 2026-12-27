@@ -15,12 +15,16 @@ off except apostrophes, hyphens and question marks.
 Needs ffmpeg and a Python with torch, torchaudio, numpy and Pillow (the voice-cloning .venv has them all). The first
 run downloads a 360 MB speech model; set TORCH_HOME to choose where it goes. Nothing is uploaded.
 """
+from __future__ import annotations
+
 import argparse
+import io
 import json
 import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -33,15 +37,15 @@ LOW_SCORE = 0.35      # a whole sentence below this is probably not spoken in th
 
 
 # ---------------------------------------------------------------- words and timing
-def clean(word):
+def clean(word: str):
     return re.sub(r"[^A-Za-z0-9'’?-]", "", word).strip("-")
 
 
-def letters(word):
+def letters(word: str):
     return re.sub(r"[^A-Z']", "", word.upper().replace("’", "'")).strip("'")
 
 
-def script_words(path):
+def script_words(path: str | Path):
     """[(shown word, segment index, letters to listen for)]; a `say` respelling is mapped onto the word it replaces."""
     import difflib
     out = []
@@ -66,13 +70,13 @@ def script_words(path):
     return out
 
 
-def load_audio(path):
+def load_audio(path: str | Path):
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "1", "-ar", str(SR),
                           "-f", "f32le", "-"], capture_output=True, check=True).stdout
     return np.frombuffer(raw, np.float32).copy()
 
 
-def align(path, script_path):
+def align(path: str | Path, script_path: str | Path):
     """Force-align the script to the sound. Returns [{w, seg, s, e, score}]."""
     import torch
     from torchaudio.functional import forced_align, merge_tokens
@@ -111,7 +115,7 @@ def align(path, script_path):
     return out, len(audio) / SR
 
 
-def report(words, duration):
+def report(words: list[dict[str, Any]], duration: float):
     """Print the sentence table; return the sentences the aligner could not really hear."""
     weak = []
     for si in sorted({w["seg"] for w in words}):
@@ -125,7 +129,7 @@ def report(words, duration):
     return weak
 
 
-def groups(words, fps, voice_end):
+def groups(words: list[dict[str, Any]], fps: float, voice_end: float):
     """The same grouping rule as Captions.tsx: [(text, first frame, end frame)]."""
     ws = [(clean(w["w"]), round(w["s"] * fps), round(w["e"] * fps)) for w in words]
     out, cur, start = [], [], 0
@@ -141,7 +145,7 @@ def groups(words, fps, voice_end):
     return out
 
 
-def write_timing(words, out_path):
+def write_timing(words: list[dict[str, Any]], out_path: str | Path):
     end = words[-1]["e"] + 0.25
     rows = [{k: w[k] for k in ("w", "seg", "s", "e")} for w in words]
     if str(out_path).endswith(".json"):
@@ -156,14 +160,14 @@ def write_timing(words, out_path):
 
 
 # ---------------------------------------------------------------- drawing
-def find_font(explicit):
+def find_font(explicit: str | None):
     for p in [explicit] if explicit else FONT_CANDIDATES:
         if Path(p).exists():
             return p
     raise SystemExit("Caption font not found. Run from the project root or pass --font <heavy sans .ttf>.")
 
 
-def probe(path):
+def probe(path: str | Path):
     data = json.loads(subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,width,height,r_frame_rate,nb_frames,color_space,color_range",
          "-of", "json", str(path)], capture_output=True, text=True, check=True).stdout)
@@ -172,14 +176,14 @@ def probe(path):
     return v, num / den, int(v["nb_frames"])
 
 
-def strip_box(H):
+def strip_box(H: int):
     """(top, height) of the band the captions live in, on even rows."""
     h = int(SIZE * H * 2) // 2 * 2
     return int(CENTRE * H - h / 2) // 2 * 2, h
 
 
-def draw(text, W, H, font_path, layers=False):
-    """One caption as an RGBA band; with layers=True, (letter mask, outline mask) instead."""
+def _masks(text: str, W: int, H: int, font_path: str) -> tuple[Image.Image, Image.Image]:
+    """The letters, and the letters with their outline, as two grey bands."""
     top, h = strip_box(H)
     size, stroke = SIZE * H, max(1, round(OUTLINE * H))
     font = ImageFont.truetype(font_path, size)
@@ -189,14 +193,24 @@ def draw(text, W, H, font_path, layers=False):
     fill, full = Image.new("L", (W, h)), Image.new("L", (W, h))
     ImageDraw.Draw(fill).text(at, text, font=font, anchor="mm", fill=255)
     ImageDraw.Draw(full).text(at, text, font=font, anchor="mm", fill=255, stroke_width=stroke, stroke_fill=255)
-    if layers:
-        f, o = np.asarray(fill), np.asarray(full)
-        return f > 250, (o > 250) & (f < 5)
+    return fill, full
+
+
+def draw(text: str, W: int, H: int, font_path: str) -> Image.Image:
+    """One caption as an RGBA band."""
+    fill, full = _masks(text, W, H, font_path)
     return Image.merge("RGBA", (fill, fill, fill, full))
 
 
-def burn(video, caps, out, font_path, crf):
-    v, fps, n = probe(video)
+def letter_and_edge(text: str, W: int, H: int, font_path: str) -> tuple[np.ndarray, np.ndarray]:
+    """Where the letters are, and where only their outline is."""
+    fill, full = _masks(text, W, H, font_path)
+    f, o = np.asarray(fill), np.asarray(full)
+    return f > 250, (o > 250) & (f < 5)
+
+
+def burn(video: str | Path, caps: list[tuple[str, int, int]], out: str | Path, font_path: str, crf: int):
+    v, _, n = probe(video)
     W, H = v["width"], v["height"]
     top, h = strip_box(H)
     cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(video),
@@ -209,6 +223,7 @@ def burn(video, caps, out, font_path, crf):
             cmd += [flag, v[key]]
     blank = bytes(W * h * 4)
     proc = subprocess.Popen(cmd + [str(out)], stdin=subprocess.PIPE)
+    assert proc.stdin
     i, band, band_i = 0, blank, None
     for f in range(n):
         while i < len(caps) and f >= caps[i][2]:
@@ -223,7 +238,7 @@ def burn(video, caps, out, font_path, crf):
 
 
 # ---------------------------------------------------------------- the gate
-def check(video, caps, font_path):
+def check(video: str | Path, caps: list[tuple[str, int, int]], font_path: str):
     """Look for every caption's exact letter shape at its middle frame (small shifts allowed)."""
     v, _, n = probe(video)
     W, H = v["width"], v["height"]
@@ -233,6 +248,7 @@ def check(video, caps, font_path):
         wanted.setdefault(min((a + b) // 2, n - 1), []).append(k)
     proc = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(video), "-vf", f"crop={W}:{h}:0:{top}",
                              "-f", "rawvideo", "-pix_fmt", "gray", "-"], stdout=subprocess.PIPE)
+    assert proc.stdout
     lost, missing, reach, step = set(), [], round(0.006 * H), max(1, round(H / 1920))
     for f in range(n):
         raw = proc.stdout.read(W * h)
@@ -240,7 +256,7 @@ def check(video, caps, font_path):
             break
         for k in wanted.pop(f, []):
             g = np.frombuffer(raw, np.uint8).reshape(h, W)
-            letter, edge = draw(caps[k][0], W, H, font_path, layers=True)
+            letter, edge = letter_and_edge(caps[k][0], W, H, font_path)
             (ly, lx), (ey, ex) = np.nonzero(letter), np.nonzero(edge)
             best = 0.0
             for dy in range(-reach, reach + 1, step):
@@ -276,7 +292,8 @@ def main():
     p.add_argument("--crf", type=int, default=16)
     p.add_argument("--force", action="store_true", help="burn even when a sentence could not be heard clearly")
     a = p.parse_args()
-    sys.stdout.reconfigure(encoding="utf-8")
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     if a.mode != "check" and not a.out:
         p.error(f"{a.mode} needs an output path")
     if a.out and Path(a.out).resolve() == Path(a.media).resolve():

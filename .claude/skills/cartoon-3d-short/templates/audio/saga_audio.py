@@ -2,17 +2,50 @@
 # sfx_gen.py to out/<name>/audio/, then change SRC, SEC (the music sections) and cues() (the sound effects).
 # Standard mix: music -10 LU under the voice with a -3 dB speech duck, effects at their naive level -6 dB, voice gain only.
 # Beat times come from beats.json (scripts/beats.mjs reads them out of the picture's own stage.ts), words from timing.ts.
+from __future__ import annotations
+
 import json
 import math
 import os
 import re
 import time
-import numpy as np
-from scipy import ndimage
-from dsp import (SR, ns, rng, dbg, lp, hp, bp, pan, st, place, fades, widen, make_ir, convolve_st, colored,
-                 modal, integrated, momentary_max, lra, true_peak, read_wav, write_wav)
+from collections.abc import Callable
+from typing import Any
+
 import instruments as I
+import numpy as np
+import scipy.ndimage as _ndimage
+import scipy.signal as _signal
 import sfx_gen as G
+from dsp import (
+    SR,
+    Audio,
+    bp,
+    colored,
+    convolve_st,
+    dbg,
+    fades,
+    hp,
+    integrated,
+    lp,
+    lra,
+    make_ir,
+    modal,
+    momentary_max,
+    ns,
+    pan,
+    place,
+    read_wav,
+    rng,
+    st,
+    true_peak,
+    write_wav,
+)
+from numpy.random import Generator
+
+# scipy ships without type information
+ndimage: Any = _ndimage
+signal: Any = _signal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)                       # out/egypt
@@ -27,7 +60,7 @@ F = I.m2f
 _tim = open(os.path.join(SRC, "timing.ts"), encoding="utf-8").read()
 assert "PLACEHOLDER" not in _tim, "timing.ts is still the placeholder: align the final voice first"
 WORDS = [json.loads(m) for m in re.findall(r"^\s*(\{.*\}),?\s*$", _tim, re.M)]
-VOICE_END = float(re.search(r"VOICE_END = ([\d.]+)", _tim).group(1))
+VOICE_END = float(re.findall(r"VOICE_END = ([\d.]+)", _tim)[0])
 B = json.load(open(os.path.join(HERE, "beats.json"), encoding="utf-8"))
 TOTAL = B["total"]                                 # = stage.ts TOTAL
 DUR = TOTAL / FPS
@@ -35,7 +68,7 @@ N = ns(DUR)
 _norm = lambda w: re.sub(r"^'+|'+$", "", re.sub(r"[^a-z0-9']", "", w.lower()))
 
 
-def T(phrase, nth=1):
+def T(phrase: str, nth: int = 1):
     """start time of the nth occurrence of a word sequence"""
     ws = [_norm(x) for x in phrase.split() if _norm(x)]
     seen = 0
@@ -47,7 +80,7 @@ def T(phrase, nth=1):
     raise KeyError(phrase)
 
 
-def TE(phrase, nth=1):
+def TE(phrase: str, nth: int = 1):
     ws = [_norm(x) for x in phrase.split() if _norm(x)]
     seen = 0
     for i in range(len(WORDS) - len(ws) + 1):
@@ -58,7 +91,7 @@ def TE(phrase, nth=1):
     raise KeyError(phrase)
 
 
-def log(*a):
+def log(*a: object):
     print(f"[{time.strftime('%H:%M:%S')}]", *a, flush=True)
 
 
@@ -82,7 +115,7 @@ SEC = [
 ]
 
 
-def chord_notes(name, octave=0):
+def chord_notes(name: str, octave: int = 0):
     root, q = CH[name]
     return [root + 12 * octave + i for i in q]
 
@@ -93,7 +126,7 @@ def render_music():
     rr = lambda: rng(int(R.integers(1 << 30)))
     hall = make_ir(1.8, 7, hf=0.6)
     lvl = np.zeros(N)
-    for name, a, b, style, prog, trim in SEC:
+    for _name, a, b, style, prog, trim in SEC:
         lvl[ns(a): ns(b)] = trim
         bar = 4 * BEAT
         nb = max(1, int(round((b - a) / bar))) if prog else 0
@@ -163,39 +196,39 @@ def render_music():
 
 # =================================================================== SFX
 class Cue:
-    def __init__(self, t, name, desc, gen, naive, kind="event", p=0.0):
+    def __init__(self, t: float, name: str, desc: str, gen: Callable[[], Audio], naive: float, kind: str = "event", p: float = 0.0):
         self.t, self.name, self.desc, self.gen, self.naive, self.kind, self.p = t, name, desc, gen, naive, kind, p
         self.applied = naive + (SFX_DB if kind == "event" else 0.0)
 
 
-def mixl(*xs):
+def mixl(*xs: Audio):
     """sum sounds of different lengths (each starts at 0), padded to the longest"""
-    xs = [np.asarray(x, float) for x in xs]
-    y = np.zeros(max(len(x) for x in xs))
-    for x in xs: y[: len(x)] += x
+    parts = [np.asarray(x, float) for x in xs]
+    y = np.zeros(max(len(x) for x in parts))
+    for x in parts: y[: len(x)] += x
     return y
 
 
-def whinny(r, dur=0.95, f0=820):
+def whinny(r: Generator, dur: float = 0.95, f0: float = 820):
     """horse whinny: a high voiced squeal with fast vibrato falling into a nasal flutter"""
     n = ns(dur)
     tv = np.arange(n) / SR
     u = tv / dur
     f = f0 * (1.0 + 0.25 * np.sin(np.pi * np.minimum(1, u * 2.2)) - 0.55 * u) * (1 + 0.06 * np.sin(2 * np.pi * 17 * tv))
     ph = np.cumsum(2 * np.pi * f / SR)
-    x = sum(np.sin(k * ph) / k ** 1.2 for k in range(1, 7))
+    x = np.asarray(sum(np.sin(k * ph) / k ** 1.2 for k in range(1, 7)))
     x = bp(x, 400, 4200) + 0.2 * bp(colored(n, r, 0), 1500, 5000)
     env = np.minimum(1, tv / 0.04) * (1 - u) ** 0.7 * (0.7 + 0.3 * np.sin(2 * np.pi * 11 * tv))
     return fades(x * env, 0.005, 0.08)
 
 
-def snort(r):
+def snort(r: Generator):
     n = ns(0.45)
     tv = np.arange(n) / SR
     return fades(bp(colored(n, r, 0.6), 250, 1800) * np.exp(-tv / 0.12) * (0.6 + 0.4 * np.sin(2 * np.pi * 30 * tv)), 0.005, 0.05)
 
 
-def hooves(dur, r, rate=4.5, gallop=False):
+def hooves(dur: float, r: Generator, rate: float = 4.5, gallop: bool = False):
     n = ns(dur)
     x = np.zeros(n)
     t, k = 0.0, 0
@@ -209,13 +242,13 @@ def hooves(dur, r, rate=4.5, gallop=False):
     return x
 
 
-def thud(r, f=70, dur=0.6):
+def thud(r: Generator, f: float = 70, dur: float = 0.6):
     n = ns(dur)
     tv = np.arange(n) / SR
     return mixl(modal(dur, [(f, 1.0, 0.18), (f * 2.3, 0.4, 0.06)], r), lp(colored(n, r, 1.5), 500) * np.exp(-tv / 0.05) * 0.8)
 
 
-def bonk(r, big=1.0):
+def bonk(r: Generator, big: float = 1.0):
     x = G.hammer_hit(r, big)
     k = thud(r, 60, 0.8) * big
     n = max(len(x), len(k))
@@ -225,7 +258,7 @@ def bonk(r, big=1.0):
     return y
 
 
-def thunder(r, dur=2.4):
+def thunder(r: Generator, dur: float = 2.4):
     n = ns(dur)
     tv = np.arange(n) / SR
     crack = hp(colored(n, r, 0), 1500) * np.exp(-tv / 0.03)
@@ -233,7 +266,7 @@ def thunder(r, dur=2.4):
     return fades(crack * 1.2 + rumble, 0.0, 0.2)
 
 
-def shimmer(r, up=True, notes=6, f0=84):
+def shimmer(r: Generator, up: bool = True, notes: int = 6, f0: float = 84):
     x = np.zeros(ns(1.4))
     for k in range(notes):
         m = f0 + (k * 3 if up else -k * 3)
@@ -243,7 +276,7 @@ def shimmer(r, up=True, notes=6, f0=84):
     return x
 
 
-def growl(r, dur=1.2, f0=70):
+def growl(r: Generator, dur: float = 1.2, f0: float = 70):
     n = ns(dur)
     tv = np.arange(n) / SR
     am = 0.6 + 0.4 * np.sin(2 * np.pi * 22 * tv)
@@ -252,7 +285,7 @@ def growl(r, dur=1.2, f0=70):
     return fades(x * env, 0.01, 0.1)
 
 
-def horn_call(r):
+def horn_call(r: Generator):
     a = I.brass(F(50), 1.0, 0.85, r, kind="horn")
     b = I.brass(F(57), 1.3, 0.9, r, kind="horn")
     x = np.zeros(ns(2.5))
@@ -262,29 +295,29 @@ def horn_call(r):
     return x
 
 
-def heart_ding(r):
+def heart_ding(r: Generator):
     return mixl(I.musicbox(F(88), 0.6, r, dur=1.0), np.pad(I.musicbox(F(93), 0.5, r, dur=1.0), (ns(0.12), 0)))
 
 
-def stone_drop(r):
+def stone_drop(r: Generator):
     return mixl(thud(r, 90, 0.5), 0.3 * G.rattle(0.4, r, 40, heavy=True))
 
 
-def bed_day(dur, r):
+def bed_day(dur: float, r: Generator):
     x = G.breeze(dur, r, 1.0, 0.15, 850)
     x = x + pan(G.bird_chirps(dur, r, 0.4, "sparrow") * 0.08, 0.5) + pan(G.bird_chirps(dur, r, 0.25, "sparrow") * 0.05, -0.6)
     return fades(x, 0.3, 0.4)
 
 
-def bed_night(dur, r):
+def bed_night(dur: float, r: Generator):
     return fades(G.breeze(dur, r, 0.8, 0.12, 600) + st(G.crickets(dur, r, 2) * 0.12), 0.3, 0.4)
 
 
-def bed_wind(dur, r):
+def bed_wind(dur: float, r: Generator):
     return fades(G.breeze(dur, r, 1.5, 0.35, 700), 0.3, 0.4)
 
 
-def steps_seq(make, n, gap, dur):
+def steps_seq(make: Callable[[], Audio], n: int, gap: float, dur: float):
     """n copies of make(), one every gap seconds, laid into a buffer exactly dur seconds long."""
     out = np.zeros(ns(dur))
     for k in range(n):
@@ -294,99 +327,99 @@ def steps_seq(make, n, gap, dur):
     return out
 
 
-def bed_room(dur, r):
+def bed_room(dur: float, r: Generator):
     """quiet study interior: a soft room hum and a far breeze through the window"""
     return fades(G.breeze(dur, r, 0.5, 0.08, 500), 0.3, 0.4)
 
 
-def fire_crackle(dur, r):
+def fire_crackle(dur: float, r: Generator):
     return fades(G.rattle(dur, r, 9, heavy=False) * 0.6 + lp(colored(ns(dur), r, 1.5), 400) * 0.25, 0.2, 0.3)
 
 
-def lid_rattle(dur, r):
+def lid_rattle(dur: float, r: Generator):
     """the clay lid knocking on the jar's rim"""
     return steps_seq(lambda: thud(r, r.uniform(240, 300), 0.12) * 0.6, int(dur / 0.07), 0.07, dur)
 
 
-def clay_knock(r, f=260):
+def clay_knock(r: Generator, f: float = 260):
     return mixl(thud(r, f, 0.25), 0.4 * G.clink(r, f * 5.5, 0.1, 0.4))
 
 
-def scrape(r, dur=0.5):
+def scrape(r: Generator, dur: float = 0.5):
     n = ns(dur)
     tv = np.arange(n) / SR
     return fades(bp(colored(n, r, 0.8), 500, 3000) * (0.5 + 0.5 * np.sin(np.pi * tv / dur)), 0.02, 0.08)
 
 
-def squish(r):
+def squish(r: Generator):
     n = ns(0.35)
     tv = np.arange(n) / SR
     return fades(lp(colored(n, r, 1.0), 900) * np.exp(-tv / 0.08) + 0.3 * G.bubbles(0.35, r, 25)[:n], 0.005, 0.05)
 
 
-def swarm_buzz(dur, r):
+def swarm_buzz(dur: float, r: Generator):
     """the plagues pour out: a chattering, buzzing cloud (no voices: Zeus took them)"""
     n = ns(dur)
     tv = np.arange(n) / SR
-    x = sum(np.sin(np.cumsum(2 * np.pi * (r.uniform(140, 260) * (1 + 0.08 * np.sin(2 * np.pi * r.uniform(5, 11) * tv))) / SR)) for _ in range(6))
+    x = np.asarray(sum(np.sin(np.cumsum(2 * np.pi * (r.uniform(140, 260) * (1 + 0.08 * np.sin(2 * np.pi * r.uniform(5, 11) * tv))) / SR)) for _ in range(6)))
     x = bp(np.sign(x) * np.abs(x) ** 0.5, 300, 3000) * 0.4 + 0.3 * bp(colored(n, r, 0.5), 800, 4000)
     env = np.minimum(1, tv / 0.3) * np.minimum(1, (dur - tv) / 0.6)
     return fades(x * env, 0.01, 0.2)
 
 
-def quill(r, dur=1.4):
+def quill(r: Generator, dur: float = 1.4):
     """quill scratching on paper: short bright bursts"""
     return steps_seq(lambda: hp(colored(ns(0.09), r, 0.2), 2500) * np.hanning(ns(0.09)), int(dur / 0.13), 0.13, dur)
 
 
-def bed_rain(dur, r, level=1.0):
+def bed_rain(dur: float, r: Generator, level: float = 1.0):
     """steady rain: dense soft ticks plus a hissing wash"""
     n = ns(dur)
     x = bp(colored(n, r, 0.3), 1200, 9000) * 0.5 + G.rattle(dur, r, 140, heavy=False)[:n] * 0.25
     return fades(st(x) * level + G.breeze(dur, r, 1.2, 0.3, 700) * 0.6, 0.4, 0.5)
 
 
-def bed_sea(dur, r):
+def bed_sea(dur: float, r: Generator):
     return fades(G.water_bed(dur, r, 1.0, 0.6), 0.4, 0.5)
 
 
-def creak_wood(r, dur=1.0):
+def creak_wood(r: Generator, dur: float = 1.0):
     return G.creak(dur, r, 90, 140)
 
 
-def dolphin_click(r):
+def dolphin_click(r: Generator):
     return steps_seq(lambda: hp(colored(ns(0.012), r, 0.0), 3000) * 3, 10, 0.03, 0.4)
 
 
-def bleat(r):
+def bleat(r: Generator):
     n = ns(0.7)
     tv = np.arange(n) / SR
     f = 330 * (1 + 0.08 * np.sin(2 * np.pi * 7 * tv))
-    x = sum(np.sin(k * np.cumsum(2 * np.pi * f / SR)) / k for k in range(1, 6))
+    x = np.asarray(sum(np.sin(k * np.cumsum(2 * np.pi * f / SR)) / k for k in range(1, 6)))
     return fades(bp(x, 300, 3500) * (0.6 + 0.4 * np.sin(2 * np.pi * 14 * tv)) * np.minimum(1, tv / 0.05) * np.exp(-tv / 0.5), 0.01, 0.1)
 
 
-def howl(r, dur=1.4):
+def howl(r: Generator, dur: float = 1.4):
     n = ns(dur)
     tv = np.arange(n) / SR
     u = tv / dur
     f = 380 + 260 * np.sin(np.pi * np.minimum(1, u * 1.4))
-    x = sum(np.sin(k * np.cumsum(2 * np.pi * f / SR)) / k ** 1.5 for k in range(1, 5))
+    x = np.asarray(sum(np.sin(k * np.cumsum(2 * np.pi * f / SR)) / k ** 1.5 for k in range(1, 5)))
     return fades(bp(x, 250, 3000) * np.minimum(1, tv / 0.15) * (1 - u) ** 0.5, 0.02, 0.2)
 
 
-def sneeze(r, pitch=1.0):
+def sneeze(r: Generator, pitch: float = 1.0):
     """cartoon sneeze: a hard burst of breath (tsch) over a short falling voiced 'oo'"""
     n = ns(0.75)
     tv = np.arange(n) / SR
     air = bp(colored(n, r, 0.2), 900, 7000) * np.minimum(1, tv / 0.008) * np.exp(-tv / 0.13)
     f = (210 - 110 * np.minimum(1, tv / 0.3)) * pitch
-    v = sum(np.sin(k * np.cumsum(2 * np.pi * f / SR)) / k for k in range(1, 9))
+    v = np.asarray(sum(np.sin(k * np.cumsum(2 * np.pi * f / SR)) / k for k in range(1, 9)))
     v = bp(v, 200, 1500) * np.minimum(1, np.maximum(0, tv - 0.05) / 0.03) * np.exp(-np.maximum(0, tv - 0.12) / 0.09)
     return fades(air * 1.6 + 0.5 * v + lp(colored(n, r, 1.5), 300) * np.exp(-tv / 0.06), 0.002, 0.1)
 
 
-def spit(r):
+def spit(r: Generator):
     """ptoo: lip pop, short hiss, tiny drops"""
     n = ns(0.5)
     tv = np.arange(n) / SR
@@ -394,13 +427,13 @@ def spit(r):
     return mixl(pop * 1.2, bp(colored(n, r, 0.1), 1500, 8000) * np.exp(-tv / 0.07) * 0.9, G.bubbles(0.45, r, 30) * 0.5)
 
 
-def hiss(r, dur=0.9):
+def hiss(r: Generator, dur: float = 0.9):
     n = ns(dur)
     tv = np.arange(n) / SR
     return fades(hp(colored(n, r, 0.0), 3500) * np.minimum(1, tv / 0.08) * (1 - tv / dur) ** 0.6 * (0.8 + 0.2 * np.sin(2 * np.pi * 9 * tv)), 0.01, 0.1)
 
 
-def horn_blast(r):
+def horn_blast(r: Generator):
     return I.brass(F(38), 0.9, 0.9, r, kind="horn")
 
 
@@ -457,7 +490,7 @@ def cues():
     return C
 
 
-def render_sfx(v_ref):
+def render_sfx(v_ref: float):
     C = cues()
     out = np.zeros((2, N))
     hall = make_ir(1.2, 11, hf=0.7)
@@ -478,7 +511,7 @@ def render_sfx(v_ref):
 
 
 # =================================================================== mix
-def speech_spans(merge=0.3):
+def speech_spans(merge: float = 0.3):
     sp = []
     for w in WORDS:
         s, e = float(w["s"]), float(w["e"])
@@ -489,16 +522,15 @@ def speech_spans(merge=0.3):
     return sp
 
 
-def duck_curve(depth=DUCK_DB, pre=0.08, post=0.12):
+def duck_curve(depth: float = DUCK_DB, pre: float = 0.08, post: float = 0.12):
     d = np.zeros(N)
     for s, e in speech_spans():
         d[max(0, ns(s - pre)): ns(e + post)] = depth
     return ndimage.uniform_filter1d(d, ns(0.25), mode="nearest")
 
 
-def limiter(x, ceil_db=CEIL_DBTP, look=0.003, rel=0.08):
+def limiter(x: Audio, ceil_db: float = CEIL_DBTP, look: float = 0.003, rel: float = 0.08):
     ceil = dbg(ceil_db)
-    from scipy import signal
     up = signal.resample_poly(x, 4, 1, axis=1)
     pk = np.abs(up).max(0).reshape(-1, 4).max(1)[: x.shape[1]]
     need = np.minimum(1.0, ceil / np.maximum(pk, 1e-9))
@@ -543,7 +575,8 @@ def main():
     log("sfx done")
     mix0 = V + m + s
     G_ = TARGET_LUFS - integrated(mix0)
-    for it in range(6):
+    y, g = mix0, np.ones(N)
+    for _ in range(6):
         y, g = limiter(mix0 * dbg(G_))
         L = integrated(y)
         if abs(L - TARGET_LUFS) < 0.03:

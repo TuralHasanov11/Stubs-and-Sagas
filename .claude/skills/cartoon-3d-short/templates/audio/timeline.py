@@ -1,7 +1,11 @@
 # Picture timeline mirrored (read-only) from your Remotion project/src/videos/bridge/story.ts + cast.ts so every sound lands on
 # the frame: shots, story time tau per shot, march phase (footfalls at tau = k * 0.5 s), bounce amp(), stomp(),
 # snap / drop / water, swing pushes, hammer hits, tourists' own stroll phases, and the camera's distance to the column.
+from __future__ import annotations
+
 import math
+from collections.abc import Sequence
+
 import numpy as np
 
 FPS = 30
@@ -27,12 +31,12 @@ SHOTS = {
 XFADE = {9: 6, 11: 8, 12: 8, 13: 8, 14: 8, 15: 8}
 
 
-def shot_t(i):
+def shot_t(i: int):
     a, b = SHOTS[i][:2]
     return fr(a), fr(b)
 
 
-def shot_at(t):
+def shot_at(t: float):
     f = t * FPS
     for i, (a, b, *_r) in SHOTS.items():
         if a <= f < b:
@@ -40,11 +44,11 @@ def shot_at(t):
     return 15
 
 
-def tau_of(shot, t):
+def tau_of(shot: int, t: float):
     return 29.5 + t if shot == 1 else (t - 31 if shot == 13 else t)
 
 
-def _lin(pts, x):
+def _lin(pts: Sequence[tuple[float, float]], x: float):
     return float(np.interp(x, [p[0] for p in pts], [p[1] for p in pts]))
 
 
@@ -52,21 +56,21 @@ AMP = [(14.85, 0), (17.8, 0.07), (21.4, 0.13), (27.4, 0.26), (33.0, 0.46), (SNAP
 STOMP = [(21.4, 1.0), (27.4, 1.35), (33, 1.5)]
 
 
-def amp(tau):
+def amp(tau: float):
     return _lin(AMP, tau) if tau >= AMP[0][0] else 0.0
 
 
-def stomp(tau):
+def stomp(tau: float):
     return _lin(STOMP, tau)
 
 
-def hh(i, s=0):
+def hh(i: int, s: int = 0):
     """same hash as cast.ts (IEEE doubles, so it reproduces the JS values)"""
     v = math.sin(i * 127.1 + s * 311.7) * 43758.5453
     return v - math.floor(v)
 
 
-def easeout(u):
+def easeout(u: float):
     u = min(1.0, max(0.0, u))
     return 1 - (1 - u) ** 4
 
@@ -85,7 +89,7 @@ COLUMN_CAM = {
 }
 
 
-def column_distance(t):
+def column_distance(t: float):
     s = shot_at(t)
     keys = COLUMN_CAM.get(s)
     if not keys:
@@ -99,7 +103,7 @@ def column_distance(t):
     return math.exp(ld)
 
 
-def dist_fx(d):
+def dist_fx(d: float):
     """distance -> (gain dB, low-pass Hz, reverb send) used for all column sounds"""
     d = max(d, 3.5)
     g = -14.0 * math.log10(d / 3.5)
@@ -126,7 +130,7 @@ def footfalls():
 def tourist_steps():
     """shot 15: 24 soldiers strolling out of step, each with its own speed and phase (cast.ts tourists())"""
     t0 = TOURIST_T0
-    a, b = shot_t(15)
+    a, _b = shot_t(15)
     steps = []
     for i in range(24):
         sp = 0.55 + hh(i) * 0.5
@@ -146,7 +150,7 @@ def tourist_steps():
     return steps
 
 
-def tourist_cam(t):
+def tourist_cam(t: float):
     """approx camera position in shot 15 (story.ts keys 1857 / 1905 / 1962)"""
     f = t * FPS
     p = np.array([1.7, 7.75, -15.5]) + np.array([0, 0, 0.006]) * (f - 1857)
@@ -159,11 +163,11 @@ def tourist_cam(t):
     return p
 
 
-def swing_amp_deg(t):
+def swing_amp_deg(t: float):
     s = lambda x: (lambda u: u * u * (3 - 2 * u))(min(1.0, max(0.0, x)))
     return 6 + sum(11 * s((t - tp) / 0.3) for tp in PUSHES)
 
 
-def words(path):
+def words(path: str):
     import json
     return json.load(open(path, encoding="utf-8"))

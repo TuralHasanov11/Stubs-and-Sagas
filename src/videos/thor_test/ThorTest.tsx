@@ -11,7 +11,7 @@ import { World } from "./world";
 import { InkPass, noInkFallback } from "./ink";
 import { LensBlur } from "./lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH, gradeFor } from "./grade";
-import { TOTAL, FPS, dofAt, lightAt, whiteAt } from "./stage";
+import { TOTAL, FPS, THUMB, setThumb, dofAt, lightAt, whiteAt } from "./stage";
 import { Captions } from "./Captions";
 
 export const THOR_TEST_FRAMES = TOTAL;
@@ -30,8 +30,8 @@ const makeBloom = () => {
 
 const fwd = new THREE.Vector3(), fpt = new THREE.Vector3();
 
-const Inner: React.FC = () => {
-  const f = useCurrentFrame();
+const Inner: React.FC<{ still?: number }> = ({ still }) => {
+  const now = useCurrentFrame(), f = still ?? now;
   const { height } = useVideoConfig();
   const { camera, scene } = useThree();
   const w = useMemo(() => new World(), []);
@@ -74,6 +74,7 @@ const Inner: React.FC = () => {
 
 /** the private test: one canvas, no crossfades (lightning and dust hide the two changes of place) */
 export const ThorTest: React.FC = () => {
+  setThumb(false);
   const f = useCurrentFrame();
   const { width, height } = useVideoConfig();
   const on = useMemo(toggles, []);
@@ -87,6 +88,20 @@ export const ThorTest: React.FC = () => {
       {white > 0 && <AbsoluteFill style={{ background: "#ffffff", opacity: white }} />}
       {on.captions ? <Captions /> : null}
       {on.audio ? <Audio src={staticFile("thor_test/mix.wav")} /> : null}
+    </AbsoluteFill>
+  );
+};
+
+/** the picture under the thumbnail: no captions, no flash; scripts/thumbnail.py adds the words */
+export const ThorTestThumb: React.FC = () => {
+  setThumb(true);
+  const { width, height } = useVideoConfig();
+  return (
+    <AbsoluteFill style={{ background: "#141a38" }}>
+      <ThreeCanvas width={width} height={height} shadows gl={{ antialias: false, stencil: false, powerPreference: "high-performance", toneMappingExposure: 1.0 }}
+        camera={{ fov: 40, near: 0.2, far: 1500 }}>
+        <Inner still={Math.round(THUMB.t * FPS)} />
+      </ThreeCanvas>
     </AbsoluteFill>
   );
 };

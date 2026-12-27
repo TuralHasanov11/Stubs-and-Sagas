@@ -2,48 +2,61 @@
 # filters, noise colours, envelopes, STFT spectral shaping, modal / additive helpers, stereo placement,
 # synthetic reverb impulse responses, BS.1770-4 loudness (integrated / momentary / short-term / LRA), true peak,
 # 16/24-bit WAV read/write.
+from __future__ import annotations
+
 import wave
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any, TypeVar
+
 import numpy as np
-from scipy import signal
+import scipy.signal as _signal
+from numpy.random import Generator
+from numpy.typing import NDArray
+
+# scipy ships without type information
+signal: Any = _signal
 
 SR = 48000
 TAU = 2 * np.pi
+Audio = NDArray[np.float64]
+Num = TypeVar("Num", float, Audio)
 
 
-def ns(t):
+def ns(t: float) -> int:
     return int(round(t * SR))
 
 
-def tt(dur):
+def tt(dur: float) -> Audio:
     return np.arange(ns(dur)) / SR
 
 
-def dbg(db):
-    return 10.0 ** (db / 20.0)
+def dbg(db: Num) -> Num:
+    gain: Any = 10.0 ** (db / 20.0)
+    return gain
 
 
-def rng(seed):
+def rng(seed: int) -> Generator:
     return np.random.default_rng(seed)
 
 
 # ---------------------------------------------------------------- filters
-def _sos(kind, f, order):
+def _sos(kind: str, f: float | list[float], order: int) -> Audio:
     return signal.butter(order, f, btype=kind, fs=SR, output="sos")
 
 
-def lp(x, f, order=2):
+def lp(x: Audio, f: float, order: int = 2) -> Audio:
     return signal.sosfilt(_sos("lowpass", min(f, SR * 0.45), order), x, axis=-1)
 
 
-def hp(x, f, order=2):
+def hp(x: Audio, f: float, order: int = 2) -> Audio:
     return signal.sosfilt(_sos("highpass", f, order), x, axis=-1)
 
 
-def bp(x, lo, hi, order=2):
+def bp(x: Audio, lo: float, hi: float, order: int = 2) -> Audio:
     return signal.sosfilt(_sos("bandpass", [lo, min(hi, SR * 0.45)], order), x, axis=-1)
 
 
-def biquad(kind, f0, q=0.707, gain_db=0.0):
+def biquad(kind: str, f0: float, q: float = 0.707, gain_db: float = 0.0) -> tuple[Audio, Audio]:
     A = 10 ** (gain_db / 40)
     w = TAU * f0 / SR
     cw, sw = np.cos(w), np.sin(w)
@@ -68,22 +81,22 @@ def biquad(kind, f0, q=0.707, gain_db=0.0):
     return np.array(b, float) / a[0], a / a[0]
 
 
-def peq(x, f0, gain_db, q=1.0):
+def peq(x: Audio, f0: float, gain_db: float, q: float = 1.0) -> Audio:
     b, a = biquad("peak", f0, q, gain_db)
     return signal.lfilter(b, a, x, axis=-1)
 
 
-def shelf(x, f0, gain_db, kind="high", q=0.707):
+def shelf(x: Audio, f0: float, gain_db: float, kind: str = "high", q: float = 0.707) -> Audio:
     b, a = biquad("highshelf" if kind == "high" else "lowshelf", f0, q, gain_db)
     return signal.lfilter(b, a, x, axis=-1)
 
 
-def reson(x, f0, q):
+def reson(x: Audio, f0: float, q: float) -> Audio:
     b, a = biquad("bpf", f0, q)
     return signal.lfilter(b, a, x, axis=-1)
 
 
-def resbank(x, modes):
+def resbank(x: Audio, modes: Sequence[tuple[float, float, float]]) -> Audio:
     """parallel resonators: modes = [(freq, q, gain)]"""
     y = np.zeros_like(x)
     for f, q, g in modes:
@@ -93,7 +106,7 @@ def resbank(x, modes):
 
 
 # ---------------------------------------------------------------- noise
-def colored(n, r, slope=0.0, lo=20.0):
+def colored(n: int, r: Generator, slope: float = 0.0, lo: float = 20.0) -> Audio:
     """noise with power spectrum ~ f^-slope (0 white, 1 pink, 2 brown), unit std"""
     X = np.fft.rfft(r.standard_normal(n))
     f = np.fft.rfftfreq(n, 1 / SR)
@@ -103,7 +116,7 @@ def colored(n, r, slope=0.0, lo=20.0):
     return x / (np.std(x) + 1e-12)
 
 
-def smooth_noise(n, r, rate_hz, ctrl=200):
+def smooth_noise(n: int, r: Generator, rate_hz: float, ctrl: int = 200) -> Audio:
     """slow random curve in [-1, 1]-ish (low-passed control noise), e.g. for gusts or pitch drift"""
     m = max(4, int(n / SR * ctrl) + 4)
     c = r.standard_normal(m)
@@ -113,12 +126,12 @@ def smooth_noise(n, r, rate_hz, ctrl=200):
 
 
 # ---------------------------------------------------------------- envelopes / shaping
-def ramp(n, kind="cos"):
+def ramp(n: int, kind: str = "cos") -> Audio:
     u = np.linspace(0, 1, max(n, 1))
     return 0.5 - 0.5 * np.cos(np.pi * u) if kind == "cos" else u
 
 
-def fades(x, fin=0.003, fout=0.01):
+def fades(x: Audio, fin: float = 0.003, fout: float = 0.01) -> Audio:
     x = np.array(x, dtype=float, copy=True)
     a, b = ns(fin), ns(fout)
     n = x.shape[-1]
@@ -129,14 +142,14 @@ def fades(x, fin=0.003, fout=0.01):
     return x
 
 
-def curve(n, pts, t0=0.0):
+def curve(n: int, pts: Sequence[tuple[float, float]], t0: float = 0.0) -> Audio:
     """piecewise-linear automation sampled per audio sample: pts = [(time_s, value)] relative to t0"""
     xs = np.array([p[0] for p in pts], float)
     ys = np.array([p[1] for p in pts], float)
     return np.interp(t0 + np.arange(n) / SR, xs, ys)
 
 
-def shape(x, gain, nper=1024, hop=256):
+def shape(x: Audio, gain: Callable[[Audio, Audio], Audio], nper: int = 1024, hop: int = 256) -> Audio:
     """time-varying spectral gain via STFT; gain(times[F], freqs[B]) -> (B, F) magnitude multipliers"""
     n = len(x)
     f, t, Z = signal.stft(x, fs=SR, window="hann", nperseg=nper, noverlap=nper - hop, boundary="zeros", padded=True)
@@ -148,12 +161,12 @@ def shape(x, gain, nper=1024, hop=256):
     return y
 
 
-def phase(f):
+def phase(f: Audio) -> Audio:
     """instantaneous frequency (Hz per sample) -> phase (rad)"""
     return TAU * np.cumsum(f) / SR
 
 
-def modal(dur, modes, r=None, glide=0.0, glide_tau=0.02):
+def modal(dur: float, modes: Sequence[tuple[float, ...]], r: Generator | None = None, glide: float = 0.0, glide_tau: float = 0.02) -> Audio:
     """sum of exponentially decaying sines: modes = [(freq, amp, tau)]; optional common pitch glide (fraction)"""
     t = tt(dur)
     y = np.zeros_like(t)
@@ -170,7 +183,7 @@ def modal(dur, modes, r=None, glide=0.0, glide_tau=0.02):
     return y
 
 
-def impulse_train(times, dur, amps=None):
+def impulse_train(times: Iterable[float], dur: float, amps: Sequence[float] | None = None) -> Audio:
     x = np.zeros(ns(dur) + 1)
     for i, tm in enumerate(times):
         k = ns(tm)
@@ -180,20 +193,20 @@ def impulse_train(times, dur, amps=None):
 
 
 # ---------------------------------------------------------------- stereo
-def pan(x, p=0.0):
+def pan(x: Audio, p: float = 0.0) -> Audio:
     """constant-power pan of a mono signal; centre gives L = R = x"""
     th = (float(np.clip(p, -1, 1)) + 1) * np.pi / 4
     return np.stack([x * np.cos(th), x * np.sin(th)]) * np.sqrt(2)
 
 
-def st(x):
+def st(x: Audio) -> Audio:
     x = np.asarray(x, float)
     if x.ndim == 1:
         return np.stack([x, x])
     return np.concatenate([x, x]) if x.shape[0] == 1 else x
 
 
-def place(buf, x, t, gain=1.0):
+def place(buf: Audio, x: Audio, t: float, gain: float = 1.0) -> None:
     """add x (mono or stereo) into buf (2, N) starting at time t (s)"""
     x = st(x)
     i = ns(t)
@@ -202,7 +215,7 @@ def place(buf, x, t, gain=1.0):
         buf[:, a:b] += gain * x[:, a - i: b - i]
 
 
-def widen(x, r, ms=11.0, amount=0.5):
+def widen(x: Audio, r: Generator, ms: float = 11.0, amount: float = 0.5) -> Audio:
     """decorrelate a mono sound into stereo (short complementary delays), keeps the centre image"""
     d = ns(ms / 1000)
     y = np.pad(x, (0, d))
@@ -213,7 +226,7 @@ def widen(x, r, ms=11.0, amount=0.5):
 
 
 # ---------------------------------------------------------------- reverb
-def make_ir(rt60, seed, length=None, pre=0.012, hf=1.0, early=(), density_lp=None):
+def make_ir(rt60: float, seed: int, length: float | None = None, pre: float = 0.012, hf: float = 1.0, early: Sequence[tuple[float, float, float]] = (), density_lp: float | None = None) -> Audio:
     """stereo IR: decorrelated decaying noise, highs decay faster (hf), optional early reflections [(t, gain, pan)]"""
     r = rng(seed)
     n = ns(length or rt60 * 1.25)
@@ -237,7 +250,7 @@ def make_ir(rt60, seed, length=None, pre=0.012, hf=1.0, early=(), density_lp=Non
     return np.concatenate([np.zeros((2, ns(pre))), ir], axis=1)
 
 
-def convolve_st(x, ir):
+def convolve_st(x: Audio, ir: Audio) -> Audio:
     """x mono (n) or stereo (2, n) send -> stereo wet (2, n) (tail cropped)"""
     n = x.shape[-1]
     if x.ndim == 1:
@@ -252,11 +265,11 @@ _KB2 = np.array([1.0, -2.0, 1.0])
 _KA2 = np.array([1.0, -1.99004745483398, 0.99007225036621])
 
 
-def kfilt(x):
+def kfilt(x: Audio) -> Audio:
     return signal.lfilter(_KB2, _KA2, signal.lfilter(_KB1, _KA1, x, axis=-1), axis=-1)
 
 
-def _blocks(x, win, hop):
+def _blocks(x: Audio, win: float, hop: float) -> tuple[Audio, Audio]:
     x = st(x)
     z2 = kfilt(x) ** 2
     c = np.concatenate([np.zeros((2, 1)), np.cumsum(z2, axis=-1)], axis=-1)
@@ -269,7 +282,7 @@ def _blocks(x, win, hop):
     return -0.691 + 10 * np.log10(z + 1e-30), z
 
 
-def integrated(x):
+def integrated(x: Audio) -> float:
     L, z = _blocks(x, 0.4, 0.1)
     keep = L > -70
     if not keep.any():
@@ -279,19 +292,19 @@ def integrated(x):
     return -0.691 + 10 * np.log10(z[k2].mean())
 
 
-def momentary(x, hop=0.01):
+def momentary(x: Audio, hop: float = 0.01) -> Audio:
     return _blocks(x, 0.4, hop)[0]
 
 
-def momentary_max(x):
+def momentary_max(x: Audio) -> float:
     return float(momentary(x).max())
 
 
-def short_term(x, hop=0.1):
+def short_term(x: Audio, hop: float = 0.1) -> Audio:
     return _blocks(x, 3.0, hop)[0]
 
 
-def lra(x):
+def lra(x: Audio) -> float:
     L, z = _blocks(x, 3.0, 0.1)
     keep = L > -70
     if keep.sum() < 2:
@@ -301,12 +314,12 @@ def lra(x):
     return float(np.percentile(v, 95) - np.percentile(v, 10))
 
 
-def true_peak(x):
+def true_peak(x: Audio) -> float:
     up = signal.resample_poly(st(x), 4, 1, axis=-1)
     return 20 * np.log10(np.abs(up).max() + 1e-30)
 
 
-def norm_to(x, target_lufs, mode="momentary"):
+def norm_to(x: Audio, target_lufs: float, mode: str = "momentary") -> Audio:
     """scale x so its max momentary (events) or integrated (beds) loudness hits target"""
     cur = momentary_max(x) if mode == "momentary" else integrated(x)
     if not np.isfinite(cur):
@@ -315,7 +328,7 @@ def norm_to(x, target_lufs, mode="momentary"):
 
 
 # ---------------------------------------------------------------- wav io
-def read_wav(path):
+def read_wav(path: str) -> tuple[Audio, int]:
     with wave.open(path, "rb") as w:
         n, ch, sw, sr = w.getnframes(), w.getnchannels(), w.getsampwidth(), w.getframerate()
         raw = w.readframes(n)
@@ -332,7 +345,7 @@ def read_wav(path):
     return x.reshape(-1, ch).T, sr
 
 
-def write_wav(path, x, bits=24):
+def write_wav(path: str, x: Audio, bits: int = 24) -> None:
     x = st(x)
     ch, n = x.shape
     if bits == 24:

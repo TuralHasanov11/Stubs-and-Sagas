@@ -9,6 +9,8 @@
 # are "separate movement". Targets come from the study in out/shorts-upgrade/PROPOSAL.md: they are a guide to look at
 # weak spots, not proof of a good video. The video is cut into slices that are measured side by side; each slice starts
 # one frame early, so the numbers are the same as in one long pass (about 20 s per minute of video).
+from __future__ import annotations
+
 import argparse
 import json
 import os
@@ -22,11 +24,12 @@ W, H, R, B, FPS = 144, 256, 6, 16, 30
 TARGETS = {"still": 20.0, "camera": 45.0, "separate": 55.0}
 
 
-def frames(path, start, count):
+def frames(path: str, start: int, count: int):
     # a hair early, so rounding can never skip or double the first frame of a slice
     cmd = ["ffmpeg", "-v", "error", "-threads", "2"] + (["-ss", f"{(start - 0.05) / FPS:.5f}"] if start else []) + [
         "-i", path, "-frames:v", str(count), "-vf", f"fps={FPS},scale={W}:{H}:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+    assert p.stdout
     n = W * H * 3
     while True:
         b = p.stdout.read(n)
@@ -37,7 +40,7 @@ def frames(path, start, count):
         raise SystemExit(f"ffmpeg could not read {path}")
 
 
-def measure_slice(job):
+def measure_slice(job: tuple[str, int, int, int]):
     path, start, count, warm = job
     by, bx = H // B, W // B
     keep = np.ones((by, bx), bool)
@@ -52,7 +55,7 @@ def measure_slice(job):
         g = f @ np.array([0.2126, 0.7152, 0.0722], np.float32)
         hist = np.concatenate([np.histogram(f[..., c], 16, (0, 1))[0] for c in range(3)]) / (W * H)
         r = {"lum": float(g.mean())}
-        if prev is not None:
+        if prev is not None and ph is not None:
             r["diff"] = float(np.abs(g - prev).mean())
             r["hist"] = float(np.abs(hist - ph).sum())
             r["change"] = float(np.abs(g - prev).reshape(by, B, bx, B).mean((1, 3))[keep].mean())
@@ -65,7 +68,8 @@ def measure_slice(job):
             m = keep & (g.reshape(by, B, bx, B).std((1, 3)) > 0.03)
             if m.sum() > 12:
                 A = np.stack([np.ones(m.sum()), X[m], Y[m]], 1)
-                w = np.ones(m.sum())
+                w = e = np.ones(m.sum())
+                cx = cy = np.zeros(3)
                 for _ in range(8):
                     cy = np.linalg.lstsq(A * w[:, None], v[m][:, 0] * w, rcond=None)[0]
                     cx = np.linalg.lstsq(A * w[:, None], v[m][:, 1] * w, rcond=None)[0]
@@ -78,7 +82,7 @@ def measure_slice(job):
     return rows[warm:]
 
 
-def measure(path, seconds=None):
+def measure(path: str, seconds: float | None = None):
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration", "-of", "csv=p=0", path],
                          capture_output=True, text=True, check=True).stdout
     length = float(out.strip().split(",")[0])
@@ -95,7 +99,7 @@ def measure(path, seconds=None):
     return rows
 
 
-def summary(rows):
+def summary(rows: list[dict[str, float]]):
     if len(rows) < 30:
         raise SystemExit("The video is shorter than one second: nothing to measure.")
     col = lambda k: np.array([r.get(k, 0.0) for r in rows])

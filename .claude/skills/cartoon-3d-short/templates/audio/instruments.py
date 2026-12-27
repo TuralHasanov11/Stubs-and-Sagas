@@ -2,16 +2,25 @@
 # brass (tuba, after-beat horns, stabs), glockenspiel, vibraphone, music box, fife, human whistle (phrase-level with
 # portamento, scoops, vibrato, breath), field snare (strokes, flams, buzz rolls), clash cymbal, triangle, timpani,
 # warm pad, plucked strings, brushes.
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from typing import Any
+
 import numpy as np
-from scipy import signal
-from dsp import SR, TAU, ns, tt, rng, lp, hp, bp, reson, peq, colored, smooth_noise, ramp, fades, shape, phase, modal
+import scipy.signal as _signal
+from dsp import SR, TAU, Audio, bp, fades, hp, lp, modal, ns, peq, phase, ramp, reson, rng, shape, smooth_noise, tt
+from numpy.random import Generator
+
+# scipy ships without type information
+signal: Any = _signal
 
 
-def m2f(m):
+def m2f(m: float) -> float:
     return 440.0 * 2 ** ((m - 69) / 12.0)
 
 
-def _env(n, att, dur_n, rel, curve=1.5):
+def _env(n: int, att: float, dur_n: int, rel: float, curve: float = 1.5):
     e = np.ones(n)
     a = max(1, ns(att))
     e[:a] = np.linspace(0, 1, a) ** curve
@@ -21,7 +30,7 @@ def _env(n, att, dur_n, rel, curve=1.5):
 
 
 # ---------------------------------------------------------------- brass
-def brass(f, dur, vel=0.8, r=None, kind="tuba", scoop=-22.0, rel=0.07, fall=0.0):
+def brass(f: float, dur: float, vel: float = 0.8, r: Generator | None = None, kind: str = "tuba", scoop: float = -22.0, rel: float = 0.07, fall: float = 0.0):
     """additive brass: louder = brighter (brassy blat on the attack), lip scoop, small formant per instrument"""
     r = r or rng(0)
     n = ns(dur + rel)
@@ -48,7 +57,7 @@ def brass(f, dur, vel=0.8, r=None, kind="tuba", scoop=-22.0, rel=0.07, fall=0.0)
 
 
 # ---------------------------------------------------------------- mallets / bells
-def glock(f, vel=0.7, r=None, dur=1.8):
+def glock(f: float, vel: float = 0.7, r: Generator | None = None, dur: float = 1.8):
     r = r or rng(0)
     t = tt(dur)
     k = (880.0 / f) ** 0.35
@@ -57,7 +66,7 @@ def glock(f, vel=0.7, r=None, dur=1.8):
     return fades((y + click) * vel, 0.0005, 0.05)
 
 
-def vibes(f, vel=0.6, r=None, dur=1.6, damp=None, trem=5.2, trem_depth=0.25):
+def vibes(f: float, vel: float = 0.6, r: Generator | None = None, dur: float = 1.6, damp: float | None = None, trem: float = 5.2, trem_depth: float = 0.25):
     """vibraphone: bars tuned 1 : 4 : 10, soft mallet, motor tremolo, damper at `damp` s"""
     r = r or rng(0)
     t = tt(dur)
@@ -70,7 +79,7 @@ def vibes(f, vel=0.6, r=None, dur=1.6, damp=None, trem=5.2, trem_depth=0.25):
     return fades(y * vel, 0.002, 0.05)
 
 
-def musicbox(f, vel=0.6, r=None, dur=1.6):
+def musicbox(f: float, vel: float = 0.6, r: Generator | None = None, dur: float = 1.6):
     """music-box tine (cantilever partials 1 : 6.27 : 17.55) with a tiny pluck click"""
     r = r or rng(0)
     t = tt(dur)
@@ -79,7 +88,7 @@ def musicbox(f, vel=0.6, r=None, dur=1.6):
     return fades(y * vel, 0.0005, 0.05)
 
 
-def triangle(vel=0.5, r=None, dur=1.6, f=1320.0):
+def triangle(vel: float = 0.5, r: Generator | None = None, dur: float = 1.6, f: float = 1320.0):
     r = r or rng(0)
     modes = [(f, 1.0, 1.4), (f * 2.71, 0.6, 0.9), (f * 4.63, 0.45, 0.7), (f * 6.02, 0.3, 0.5), (f * 7.75, 0.2, 0.35), (f * 9.4, 0.12, 0.25)]
     y = modal(dur, modes, r)
@@ -89,7 +98,7 @@ def triangle(vel=0.5, r=None, dur=1.6, f=1320.0):
 
 
 # ---------------------------------------------------------------- winds
-def fife(f, dur, vel=0.7, r=None, rel=0.05):
+def fife(f: float, dur: float, vel: float = 0.7, r: Generator | None = None, rel: float = 0.05):
     r = r or rng(0)
     n = ns(dur + rel)
     t = np.arange(n) / SR
@@ -105,8 +114,8 @@ def fife(f, dur, vel=0.7, r=None, rel=0.05):
     return (y * env + breath * env + chiff) * vel
 
 
-def whistle(notes, r, detune=0.0, jit=0.010, lag=0.0, vib_rate=5.7, vib_depth=16.0, breath=0.05, bright=0.035,
-            falter=None, gate=0.93, scoop=-70.0, ctrl=1000):
+def whistle(notes: Sequence[tuple[float, float, float, float]], r: Generator, detune: float = 0.0, jit: float = 0.010, lag: float = 0.0, vib_rate: float = 5.7, vib_depth: float = 16.0, breath: float = 0.05, bright: float = 0.035,
+            falter: tuple[float, float] | None = None, gate: float = 0.93, scoop: float = -70.0, ctrl: int = 1000):
     """one person whistling a phrase. notes = [(t, dur, midi, vel)], legato notes glide into each other.
     falter = (time, semitones): pitch droops and the whistle dies out (nervous). Returns (start_time, mono)."""
     notes = sorted(notes)
@@ -177,7 +186,7 @@ def whistle(notes, r, detune=0.0, jit=0.010, lag=0.0, vib_rate=5.7, vib_depth=16
 
 
 # ---------------------------------------------------------------- drums
-def snare(vel=0.8, r=None, dur=0.34, tune=1.0, snappy=1.0, buzz=False):
+def snare(vel: float = 0.8, r: Generator | None = None, dur: float = 0.34, tune: float = 1.0, snappy: float = 1.0, buzz: bool = False):
     """field (military) snare: head modes with tension pitch drop + snare wires + stick click"""
     r = r or rng(0)
     n = ns(dur)
@@ -196,7 +205,7 @@ def snare(vel=0.8, r=None, dur=0.34, tune=1.0, snappy=1.0, buzz=False):
     return fades(y, 0.0002, 0.02)
 
 
-def snare_roll(t_start, t_end, v0, v1, r, rate=28.0):
+def snare_roll(t_start: float, t_end: float, v0: float, v1: float, r: Generator, rate: float = 28.0):
     """buzz roll: strokes at ~rate/s with velocity ramp; returns list of (t, vel)"""
     out = []
     t = t_start
@@ -210,7 +219,7 @@ def snare_roll(t_start, t_end, v0, v1, r, rate=28.0):
     return out
 
 
-def cymbal(vel=0.7, r=None, dur=2.4, bright=1.0):
+def cymbal(vel: float = 0.7, r: Generator | None = None, dur: float = 2.4, bright: float = 1.0):
     """clash cymbal: dense inharmonic partials + hiss, highs fade first"""
     r = r or rng(0)
     n = ns(dur)
@@ -226,7 +235,7 @@ def cymbal(vel=0.7, r=None, dur=2.4, bright=1.0):
     return fades(y * vel, 0.0005, 0.2)
 
 
-def timpani(f, vel=0.8, r=None, dur=2.2):
+def timpani(f: float, vel: float = 0.8, r: Generator | None = None, dur: float = 2.2):
     r = r or rng(0)
     t = tt(dur)
     modes = [(f, 1.0, 1.5), (f * 1.504, 0.55, 0.9), (f * 1.742, 0.3, 0.6), (f * 2.0, 0.35, 0.5), (f * 2.245, 0.18, 0.4), (f * 2.494, 0.12, 0.3)]
@@ -235,7 +244,7 @@ def timpani(f, vel=0.8, r=None, dur=2.2):
     return fades((y + thump) * vel, 0.001, 0.1)
 
 
-def brush(vel=0.5, r=None, dur=0.35, swish=False):
+def brush(vel: float = 0.5, r: Generator | None = None, dur: float = 0.35, swish: bool = False):
     r = r or rng(0)
     n = ns(dur)
     t = np.arange(n) / SR
@@ -248,7 +257,7 @@ def brush(vel=0.5, r=None, dur=0.35, swish=False):
 
 
 # ---------------------------------------------------------------- strings / pads
-def pluck(f, vel=0.7, r=None, dur=0.9, bright=0.5, pos=0.17):
+def pluck(f: float, vel: float = 0.7, r: Generator | None = None, dur: float = 0.9, bright: float = 0.5, pos: float = 0.17):
     """plucked string (pizzicato) by additive partials with frequency-dependent decay"""
     r = r or rng(0)
     t = tt(dur)
@@ -264,7 +273,7 @@ def pluck(f, vel=0.7, r=None, dur=0.9, bright=0.5, pos=0.17):
     return fades(y * vel * (1 - np.exp(-t / 0.0015)), 0.0005, 0.06)
 
 
-def pad(freqs, dur, vel=0.5, r=None, att=0.6, rel=0.9, warm=900.0, detune=7.0, trem=None):
+def pad(freqs: Sequence[float], dur: float, vel: float = 0.5, r: Generator | None = None, att: float = 0.6, rel: float = 0.9, warm: float = 900.0, detune: float = 7.0, trem: Callable[[Audio], Audio] | None = None):
     """warm pad: three detuned saw voices per note through a gentle roll-off; stereo"""
     r = r or rng(0)
     n = ns(dur + rel)
@@ -276,7 +285,7 @@ def pad(freqs, dur, vel=0.5, r=None, att=0.6, rel=0.9, warm=900.0, detune=7.0, t
     env[d:] *= ramp(n - d)[::-1]
     out = np.zeros((2, n))
     for f in freqs:
-        for vi, (dc, pn) in enumerate([(-detune, -0.6), (0.0, 0.0), (detune, 0.6)]):
+        for dc, pn in [(-detune, -0.6), (0.0, 0.0), (detune, 0.6)]:
             cents = dc + 3 * np.sin(TAU * r.uniform(0.15, 0.4) * t + r.uniform(0, TAU))
             ph = phase(f * 2 ** (cents / 1200))
             K = max(1, int(min(30, 4000 / f)))

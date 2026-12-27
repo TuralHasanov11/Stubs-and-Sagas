@@ -3,7 +3,7 @@ Usage: py -3.12 scripts/prometheus_shotframes.py <words json with {"words": [...
 import json, re, sys
 d = json.load(open(sys.argv[1], encoding="utf8")); W = d["words"]
 norm = lambda w: re.sub(r"^'+|'+$", "", re.sub(r"[^a-z0-9']", "", w.lower()))
-def T(ph, nth=1):
+def T(ph: str, nth: int = 1):
     p = [norm(x) for x in ph.split() if norm(x)]; seen = 0
     for i in range(len(W) - len(p) + 1):
         if all(norm(W[i + k]["w"]) == w for k, w in enumerate(p)):

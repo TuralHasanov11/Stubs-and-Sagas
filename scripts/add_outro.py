@@ -6,11 +6,12 @@
 Run it last, after `caption_video.py check` has passed on the story. Needs ffmpeg, numpy and nothing else.
 The scene itself is templates/outro/outro.mp4 in the cartoon-3d-short skill (4.4 s); --outro points to another file.
 """
+from __future__ import annotations
+
 import argparse
 import json
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +22,7 @@ SHORTS_LIMIT = 180.0
 W, H = 90, 160
 
 
-def probe(path):
+def probe(path: str | Path):
     data = json.loads(subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries",
          "stream=codec_type,width,height,r_frame_rate,nb_frames,color_space,color_range,pix_fmt:format=duration",
@@ -33,13 +34,13 @@ def probe(path):
     return v, num / den, int(v["nb_frames"]), float(data["format"]["duration"])
 
 
-def loudness(path):
+def loudness(path: str | Path):
     err = subprocess.run(["ffmpeg", "-hide_banner", "-i", str(path), "-map", "0:a:0", "-af", "ebur128", "-f", "null", "-"],
                          capture_output=True, text=True, encoding="utf8", errors="replace").stderr
     return float(re.findall(r"I:\s+(-?[\d.]+) LUFS", err)[-1])
 
 
-def tail(path, seconds, fps):
+def tail(path: str | Path, seconds: float, fps: float):
     """the last `seconds` of a video as small grey frames"""
     raw = subprocess.run(["ffmpeg", "-v", "error", "-sseof", f"-{seconds + 1:.3f}", "-i", str(path), "-map", "0:v:0", "-vf",
                           f"fps={fps},scale={W}:{H}:flags=area:out_range=pc,format=gray", "-f", "rawvideo", "-"],
@@ -47,7 +48,7 @@ def tail(path, seconds, fps):
     return np.frombuffer(raw, np.uint8).reshape(-1, H, W).astype(np.float32)
 
 
-def check(video, outro):
+def check(video: str | Path, outro: str | Path):
     _, fps, _, duration = probe(video)
     length = probe(outro)[3]
     a, b = tail(video, length, fps), tail(outro, length, fps)
@@ -66,7 +67,7 @@ def check(video, outro):
     return ok
 
 
-def add(video, out, outro, crf):
+def add(video: str | Path, out: str | Path, outro: str | Path, crf: int):
     v, _, _, duration = probe(video)
     length = probe(outro)[3]
     if duration + length >= SHORTS_LIMIT:
