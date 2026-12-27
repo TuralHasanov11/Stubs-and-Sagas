@@ -69,7 +69,7 @@ async function setup(): Promise<void> {
   console.log(`Created "${label} videos" and the folder ${label}/Videos.`);
   console.log(`${prefix}SHEET_ID=${sheetId}`);
   console.log(`${prefix}DRIVE_FOLDER_ID=${folderId}`);
-  console.log("Both ids were written to automation/.env. Add them to the cloud environment and the n8n Config nodes too.");
+  console.log("Both ids were written to automation/.env. Add them to the n8n Config nodes too.");
 }
 
 function check(file: string | undefined): number {

@@ -64,7 +64,7 @@ async function main(): Promise<void> {
   const { tokens } = await client.getToken({ code, codeVerifier });
   if (!tokens.refresh_token) throw new Error("Google sent no refresh token. Remove the app's access at myaccount.google.com/permissions and try again.");
   writeEnvValues({ GOOGLE_REFRESH_TOKEN: tokens.refresh_token });
-  console.log("Saved GOOGLE_REFRESH_TOKEN to automation/.env. Copy it from there into the cloud environment's variables.");
+  console.log("Saved GOOGLE_REFRESH_TOKEN to automation/.env.");
 }
 
 main().catch((err: unknown) => {

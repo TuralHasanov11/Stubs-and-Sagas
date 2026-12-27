@@ -1,5 +1,5 @@
 /**
- * The upload text for one video, written by the cloud session (generate-video-title and
+ * The upload text for one video, written by the scheduled session (generate-video-title and
  * generate-video-description skills) to out/<slug>/metadata.json before the owner approves it.
  */
 export const LANGUAGES = ["en", "de", "ru", "tr"] as const;

@@ -5,6 +5,7 @@ import { PrometheusShort, PROMETHEUS_FRAMES } from "./videos/prometheus/Promethe
 import { AsgardShort, ASGARD_FRAMES } from "./videos/asgard/Asgard";
 import { PandoraShort, PANDORA_FRAMES } from "./videos/pandora/Pandora";
 import { DeucalionShort, DEUCALION_FRAMES } from "./videos/deucalion/Deucalion";
+import { EgyptShort, EGYPT_FRAMES } from "./videos/egypt/Egypt";
 
 const Root: React.FC = () => React.createElement(
   React.Fragment,
@@ -54,6 +55,23 @@ const Root: React.FC = () => React.createElement(
     id: "DeucalionShort2K",
     component: DeucalionShort,
     durationInFrames: DEUCALION_FRAMES,
+    fps: 30,
+    width: 1440,
+    height: 2560,
+  }),
+  // Egypt: 1080x1920 for stills; EgyptShort2K is the 1440x2560 delivery size
+  React.createElement(Composition, {
+    id: "EgyptShort",
+    component: EgyptShort,
+    durationInFrames: EGYPT_FRAMES,
+    fps: 30,
+    width: 1080,
+    height: 1920,
+  }),
+  React.createElement(Composition, {
+    id: "EgyptShort2K",
+    component: EgyptShort,
+    durationInFrames: EGYPT_FRAMES,
     fps: 30,
     width: 1440,
     height: 2560,

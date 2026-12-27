@@ -1,7 +1,7 @@
 # Saga Minutes publishing automation
 
 ```
-cloud scheduled task (Mon/Wed/Fri 21:00)                     your PC (n8n in Docker)
+your PC: scheduled task (Mon/Wed/Fri 21:00)                  your PC (n8n in Docker)
  idea -> code -> render -> captions/outro checks              A  every 15 min: oldest "approved" row
  -> metadata.json -> `cli check`                                 -> next Thu/Fri/Sat 19:00 Berlin slot
  -> chat: mp4 + 3 titles + description                           -> YouTube private + publishAt + DE/RU/TR
@@ -22,15 +22,15 @@ npm ci                       # in automation/
 npm run auth                 # once, on your PC: Google sign-in, writes GOOGLE_REFRESH_TOKEN to automation/.env
 npm run cli -- setup         # once: sheet "Saga Minutes videos" + Drive folder Saga Minutes/Videos
 DRY_RUN=1 npm run cli -- setup                      # once: the TEST sheet and folder
-npm run cli -- check out/<slug>/metadata.json       # before asking for approval
-npm run cli -- store out/<slug>/final_outro.mp4 out/<slug>/metadata.json --title 2 --branch claude/<slug> --approved
+npm run cli -- check ../out/<slug>/metadata.json       # before asking for approval
+npm run cli -- store ../out/<slug>/final_outro.mp4 ../out/<slug>/metadata.json --title 2 --branch local --approved
 npm test                     # vitest
 npm run build:n8n            # regenerate n8n/workflows/*.json after editing n8n/build.ts or n8n/code/
 ```
 
 `store` is safe to re-run: it skips a row id that is already in the sheet and reuses a Drive file with the same name.
 
-## metadata.json (written by the cloud session)
+## metadata.json (written by the scheduled session)
 
 ```json
 {
@@ -74,12 +74,22 @@ workflow C keeps it fresh. Anyone who can open the sheet can read the token, so 
 4. For n8n's Google credentials, add a **Web application** client with the redirect URI
    `http://localhost:5678/rest/oauth2-credential/callback` (unless your existing n8n Google credentials already work).
 
-### Cloud environment variables
+### Scheduled task on this PC
 
-In claude.ai, open the cloud environment that the "Saga Minutes video idea" scheduled task uses, and add:
-`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `SHEET_ID`, `DRIVE_FOLDER_ID`, `TEST_SHEET_ID`,
-`TEST_DRIVE_FOLDER_ID`, and `DRY_RUN=1` for the first run. Set the environment's network access so it can reach
-`oauth2.googleapis.com`, `www.googleapis.com` and `sheets.googleapis.com`.
+```powershell
+pwsh -File automation/scripts/register-task.ps1             # create or update the task
+Start-ScheduledTask -TaskName "Saga Minutes video idea"     # try it now
+Disable-ScheduledTask -TaskName "Saga Minutes video idea"   # pause it
+Unregister-ScheduledTask -TaskName "Saga Minutes video idea"  # remove it
+```
+
+Windows Task Scheduler runs `scripts/start-video-session.ps1` on Monday, Wednesday and Friday at 21:00 PC time. It opens
+a Claude Code window in this folder, which follows `scheduled-task-prompt.md` and asks for the next video idea. Remote
+Control is on, so you can also answer in the Claude app on your phone. Project knowledge comes from this folder as it is
+on disk, not from GitHub: edits to the prompt, skills or docs count from the next run, with no push needed.
+
+- The PC must be on, awake and signed in. A missed run starts at the next chance.
+- Google settings come from `automation/.env`. Add `DRY_RUN=1` there for the first run.
 
 ### n8n
 
