@@ -1,7 +1,7 @@
 // The character bible: ONE design per figure, shared by every future Saga Minutes video. Import a character from here,
 // never redraw it inside a video folder. Each entry says what must stay the same (`keep`), what it must never look like
 // (`never`) and where its attributes come from. Drawn from the myths, not from films, comics or games.
-// To change a design: change it here, render the model sheet (composition CastSheet), and show the sheet to the user.
+// To change a design: change it here, render the model sheet (scripts/cast_sheet.mjs), and show the sheet to the user.
 import { INK, P2, Look, Prop, shape, line, tube, dot, ell, clipTo, glow, torso } from "./rig";
 
 // ---------------- props: drawn at the hand, shaft pointing up at angle 0 ----------------

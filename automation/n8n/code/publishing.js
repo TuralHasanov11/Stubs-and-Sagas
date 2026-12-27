@@ -2,13 +2,13 @@
 // (with the `export` words removed) and adds a few lines that call one function.
 // Tests import it directly. Luxon's DateTime is passed in: n8n provides it, tests use the npm package.
 
-export const SLOT = { zone: "Europe/Berlin", weekdays: [4, 5, 6], hour: 19, bufferHours: 3 };
+export const SLOT = { zone: "Europe/Berlin", weekdays: [2, 4, 6], hour: 19, bufferHours: 3 };
 
 /** Statuses that hold a booked slot. A failed row frees its slot. */
 export const BOOKED = ["scheduling", "scheduled", "ig_publishing", "published"];
 
 /**
- * First Thu/Fri/Sat 19:00 Berlin that is after the latest booked slot and at least
+ * First Tue/Thu/Sat 19:00 Berlin that is after the latest booked slot and at least
  * bufferHours from now. Past gaps are never filled. Returns an ISO string in UTC.
  */
 export function nextSlot(DateTime, latestIso, nowIso, slot = SLOT) {

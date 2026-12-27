@@ -7,6 +7,7 @@ import { Pose, pose, blend, P2, STAND } from "../../cast/rig";
 import { CastName, BIBLE } from "../../cast/bible";
 import { POSE, PoseKey, play, alive, run as runPose, walk, RUN_STRIDE, WALK_STRIDE, SU, tipOf, handOf, mustTouch, clamp01, Placed } from "../../cast/actions";
 import { CardLight, V3 } from "../../cast/light";
+import { Burst } from "../../cast/cards";
 
 export const FPS = 30;
 const norm = (w: string) => w.toLowerCase().replace(/[^a-z0-9']/g, "");
@@ -167,7 +168,7 @@ export const splinterAt = (t: number) => {
 const headOfThor = (): P2 => { const a = thorAt(shard - 0.05), k = SU; return [a.x + 0.1, a.y + 330 * k * 0.9]; };
 
 // ---------------- effects ----------------
-export type Burst = { kind: "hit" | "ring" | "dust" | "stones" | "sparks" | "stars" | "speed" | "tears"; x: number; y: number; z: number; r: number; t: number; seed: number; col?: string; dir?: number; n?: number };
+export type { Burst };
 export const burstsAt = (t0: number): Burst[] => {
   const out: Burst[] = [], add = (kind: Burst["kind"], at: number, life: number, x: number, y: number, z: number, r: number, o: Partial<Burst> = {}) => {
     if (t0 >= at && t0 < at + life) out.push({ kind, x, y, z, r, t: (t0 - at) / life, seed: Math.round(at * 100), ...o });

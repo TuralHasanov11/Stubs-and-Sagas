@@ -1,11 +1,13 @@
 ---
 name: cartoon-3d-short
-description: Make a vertical cartoon story short (as long as the story needs, under the 3-minute YouTube Shorts limit, with word-by-word English captions) in the "2D characters in a colourful 3D world" style (flat bean-head cartoon cards with ink outlines, painted 3D town/world with black ink lines, saturated sky, depth-of-field backgrounds, gliding cameras, voice narration, synthesized SFX + march-style music), rendered with three.js inside Remotion. Proven on "The Bridge That Fell for a Song" (2026-10-31). Use when the user asks for another video "like the bridge video", "like the soldiers/bridge short", "in that cartoon 3D style", a history/science story short with cartoon characters in 3D, or says "use the cartoon short skill".
+description: Make a vertical cartoon story short (as long as the story needs, under the 3-minute YouTube Shorts limit, with word-by-word English captions) in the "2D characters in a colourful 3D world" style (flat bean-head cartoon cards with ink outlines, painted 3D town/world with black ink lines, saturated sky, depth-of-field backgrounds, gliding cameras, voice narration, synthesized SFX + march-style music), rendered with three.js inside Remotion. New shorts use the "Saga style" (fixed character designs, posable bodies, real fights, light on the figures; approved 2026-12-27), first proven on the bridge short (2026-10-31). Use when the user asks for another video "like the bridge video", "like the soldiers/bridge short", "in that cartoon 3D style", a history/science story short with cartoon characters in 3D, or says "use the cartoon short skill".
 ---
 
 # Cartoon 3D story short (three.js + Remotion)
 
-Proven example: **The Bridge That Fell for a Song**. It is an original 67 s short about the 1831 Broughton bridge and 74 soldiers marching in step.
+**New shorts use the "Saga style" below**, with `src/videos/thor_test/` as the example code.
+
+First example, in the older look: **The Bridge That Fell for a Song**. It is an original 67 s short about the 1831 Broughton bridge and 74 soldiers marching in step.
 - Code: `src/videos/bridge/` of your Remotion project (composition `BridgeShort`, 1080x1920, 30 fps).
 - Script, voice and sound: `~/bridge-short/`.
 - Style research: `references/`.
@@ -28,7 +30,50 @@ User rules that apply:
 - Final export 2K vertical: 1440x2560, `--scale 1.3333`.
 - Opus max verifies every check.
 - Save after every step.
+- Every published video is delivered with 3 titles and a description in four languages (see step 13).
 - "Just do it" once the script is approved.
+
+## Saga style: the default for every new short (the owner approved it on 2026-12-27)
+Example to copy: `src/videos/thor_test/` (Thor against Hrungnir, a private test: copy its code, never publish or re-use
+its story or video). Finished shorts stay as they are: never restyle or re-render them. Where an older bridge rule below
+disagrees with this section, this section wins.
+
+| Part | File | What it does |
+|---|---|---|
+| Character bible | `src/cast/bible.ts` | ONE fixed design per figure: look, props, size, what must stay (`keep`), what to avoid (`never`), source. Import figures from here, never redraw one inside a video folder |
+| Body | `src/cast/rig.ts` | Skeleton with bending arms and legs, faces, drawing helpers |
+| Acting | `src/cast/actions.ts` | `POSE` library, `play` (poses over time), `run`, `walk`, `alive` (breathing, blinking), `mustTouch` |
+| Light on figures | `src/cast/light.ts` | Scene colour, bright edge light, one local light (fire, lightning), white hit flash |
+| Cards and effects | `src/cast/cards.ts` | `CardStage` draws everything flat; `burstCard`: hit, ring, dust, stones, sparks, stars, speed |
+| Story of the example | `thor_test/stage.ts` | Beats, who does what when, flying props, effects, light, camera. This is the file you rewrite most |
+| Place of the example | `thor_test/world.ts` | Sky, weather, ground, scenery |
+
+**Figures**
+- Keep each figure recognisable by its silhouette and its own object (Thor's short hammer, Zeus's bolt, Odin's hat, one
+  eye and raven). Designs come from the myths, with a source, never from films, comics or games.
+- A figure that is not in the bible yet: look up its attributes, add it to `bible.ts`, run
+  `node scripts/cast_sheet.mjs cast out/cast/cast.png`, look at it, and send the sheet to the owner. Wait for their OK
+  before animating it. Figures already in the bible need no new approval.
+- After changing a pose run `node scripts/cast_sheet.mjs poses out/cast/poses.png`. Hands and props must not cover eyes or
+  mouth (use `front` and `elbow`), and feet stand on the ground.
+
+**Movement**
+- Everyone on screen does something, also the one who is not speaking: reacts, pulls, looks, breathes.
+- A blow has five parts: ready, wind-up (held 8-12 frames), strike (2 frames), contact (3 frames frozen), and a reaction
+  bigger than the blow. Flash, ring, debris, camera kick and sound all start on the contact frame.
+- Compute contacts, do not guess them: take the prop's position from the hand (`tipOf`, `handOf`) and prove each hit and
+  grip with `mustTouch`. If it stops the video with "contact missed", move the figure; do not widen the limit.
+- The hit lands 0.1-0.2 s before the word that names it. Never narrate what the picture already shows.
+- Follow the action with the camera. When the voice names a thing, that thing is in the picture. No glide over empty
+  ground: keep opponents about 8 m apart, and let the camera fly with a thrown object.
+- Long glides, few cuts. Lightning or a dust cloud (at most 0.4 s of full cover) can hide a change of place.
+
+**Light:** two or three clearly different light moods per short (`lights.ts`: golden, storm, day). Strong figures get edge
+light plus one local light. White flashes at most 0.55 strong, for 4 frames.
+
+**Speed:** the time of a frame is almost only the number of pixels painted for cards. Always draw through `CardStage`, and
+give every glow, shadow and trail a small `max` (256-512). At 1440x2560 expect 0.3-0.9 s per frame on this PC. If it is
+much slower, count the painted pixels first; the graphics card and the scenery were not the cause last time.
 
 ## Pipeline
 1. **Topic and facts.** Pick one surprising true story with a physical cause and effect (it should be visual), plus a simple everyday analogy that explains it.
@@ -43,6 +88,7 @@ User rules that apply:
    - **Consequence:** the rule it created.
    - **Callback twist:** the ending.
    - Never describe on screen what the viewer already sees.
+   - Leave room for action: a segment in `voice/script.json` may have `"pause": 1.3`, the seconds of silent action after that line. Use it around the big moments, about 0.3-1.6 s each.
 3. **Voice.** Record or generate `voice.wav`, then make its word timings `words.json` (any speech-to-text with word times).
    - For local narration, save a JSON script at `voice/script.json` with `segments`, each containing one short sentence in `text` and optional `say` (alternate spoken wording/pronunciation). Run `node scripts/voice.mjs voice/script.json [kokoro-voice]`; it writes `voice.wav` (48 kHz mono) and `words.json` in the same folder using Kokoro TTS and local Whisper.
    - If the skill includes `references/voices/voice1.mp3`, use it as the default narrator reference: run `node scripts/voice.mjs voice/script.json --reference <skill-root>/references/voices/voice1.mp3`. Reference mode uses local Chatterbox-Turbo voice cloning and Whisper alignment; it does not upload the sample. Use only a voice the user owns or has permission to reproduce.
@@ -52,17 +98,13 @@ User rules that apply:
    - Treat the generated transcript and timings as a draft: the helper warns if the transcript differs from the requested speech, but always hand-check pronunciation and every word boundary before animating.
    - Recording your own voice and aligning it with another speech-to-text tool remains supported. Put audio and timings in the project folder, e.g. `~/bridge-short/voice/`.
    - **Caption timings:** once the voice is final, run `python scripts/caption_video.py align voice/voice.wav voice/script.json src/videos/<name>/timing.ts`. It finds every script word in the sound itself, so it is more exact than Whisper's words.json and keeps the script's spelling of names. Use these times for the animation too. It needs the same Python as voice cloning (torch, torchaudio, numpy, Pillow); set `TORCH_HOME` to a drive with space (360 MB model, first run only).
+   - **Action pauses** (only when the script has `pause` values): align the new voice to `raw.json`, run `py -3.12 scripts/voice_pauses.py out/<name>/voice out/<name>/voice/raw.json`, then align the new voice.wav to `timing.ts`. It adds silence only.
    - A sentence marked `LISTEN` in its table is probably not spoken as written: listen and fix it before going on.
    - Everything is timed to that file. It must come from the exact voice.wav that goes into the mix. If the voice is edited after alignment (trimmed, re-cut), run the alignment again on the edited file; old timings drift and the captions and shots go out of sync.
    - Keep the voice at its natural speed. Never apply a tempo change (no rubberband/atempo speed-up).
-4. **Shot plan** in `story.ts`: copy `templates/bridge/` (the final bridge source, same as `src/videos/bridge/` of your Remotion project) to `src/videos/<name>/`, register a new composition next to `BridgeShort` in `src/Root.tsx`, and rename it.
-   - `SHOTS`: id, a/b frames, light day/golden, crowd mode, `tau` story time.
-   - `XFADE`: crossfades at place/time changes.
-   - `FLASH_AT`: a white flash after the hook.
-   - `CAMS`: per-shot keys `{f, dur?, cut?, s: f => {pos, look, fov, roll}}`.
-   - `KICKS`: impact flip-shakes.
-   - `DOF`/`dofAt`: lens blur per beat.
-   - `FOREGROUND`: near framing props.
+4. **Shot plan** in `stage.ts`: copy `src/videos/thor_test/` to `src/videos/<name>/` and rename. Register `<Name>` (1080x1920, for checks) and `<Name>2K` (1440x2560, for the final) in `src/index.ts`, as for Egypt. Sound goes in `public/<name>/`.
+   - Rewrite the beats (`T("words")` finds the time of a phrase), the actors, flying props, bursts, `CAM` keys, `KICK` and `dofAt`. The scenery goes in `world.ts`.
+   - Render the first 10 seconds as a moving test (`npx remotion render src/index.ts <Name> out/<name>/test10.mp4 --frames=0-299 --scale 0.5 --gl=angle --concurrency=1`) and fix stiff or unclear moments before you build the rest.
    - Every visual reaction lands 0-3 frames before its word.
    - Keep the caption band (about 64-76 % of the frame height) clear of the key action, such as a prop being handed over or a face reacting. Characters' lower bodies may sit behind it, as in the reference.
 5. **World.**
@@ -71,23 +113,21 @@ User rules that apply:
    - `build.ts`: town, houses and Kenney CC0 kit props, recoloured, with sight-line culling of anything blocking a camera.
    - `paint.ts`: HD Canvas2D painted textures with seams painted in as dark tints.
    - `world.ts`: sky shader, fog = horizon colour, river, per-frame posing, sun frozen per shot and camera-relative.
-6. **Characters.**
-   - `toon.ts`: the Canvas2D `Pen` drawing API, 600x1000 design canvas, soles at y = 975, bean heads, stick limbs, plum variable-width outline, face library.
-   - `cast.ts`: camera-facing billboards, crowds, effect cards, blinks, walk cycles. All billboards go on the `NOINK` layer.
-   - `cardshade.ts`: cards lit by the scene light, no emissive.
-7. **Post** (`Bridge.tsx` + `ink.ts` + `lensblur.ts` + `grade.ts`).
+6. **Characters:** from `src/cast/`, see "Saga style" above. (`toon.ts`, `cast.ts` and `cardshade.ts` in `templates/bridge/` belong to the old look; do not use them for new shorts.)
+7. **Post** (`ThorTest.tsx` in the Saga style, `Bridge.tsx` in the old one, + `ink.ts` + `lensblur.ts` + `grade.ts`).
    - Composer order: ink → lens pre → lens main → bloom → NEUTRAL tone map → grade (MSAA 4).
    - Every pixel parameter scales with output height / 1920.
 8. **Sound** (`~/bridge-short/audio/`: timeline.py, sfx_gen.py, sfx.py, music.py, instruments.py, dsp.py, mix.py).
+   - Saga style: copy `templates/audio/saga_audio.py`, `dsp.py`, `instruments.py` and `sfx_gen.py` to `out/<name>/audio/`. First run `node scripts/beats.mjs src/videos/<name>/stage.ts out/<name>/audio/beats.json`, so every effect uses the picture's own beat times. Run both again after any timing change, then copy mix.wav to `public/<name>/`.
    - Event table → synthesized SFX plus an original score ducked under the voice.
    - Output: mix.wav (48 kHz, exact length), stems and cues.md.
    - Lock the picture's time constants before the sound is made. Any later timing change means re-running the sound.
-9. **Captions** (mandatory; `Captions.tsx` + `timing.ts`, already wired into `Bridge.tsx` in the template, an overlay above the 3D canvas, so ink, lens blur and grade never touch it).
-   - Keep `<Captions />` as the last layer of the composition when you rename or rewrite `Bridge.tsx`. The template stops the render while `timing.ts` is empty or the font is missing: fill in the timings, never remove the component.
+9. **Captions** (mandatory; `Captions.tsx` + `timing.ts`, already wired into `ThorTest.tsx`, an overlay above the 3D canvas, so ink, lens blur and grade never touch it).
+   - Keep `<Captions />` as the last layer of the composition when you rename or rewrite that file. The template stops the render while `timing.ts` is empty or the font is missing: fill in the timings, never remove the component.
    - Font: `public/prometheus/caption.ttf` (Arial Black). If `public/` is copied to another machine or a cloud workspace, the font must go with it.
    - Source: `timing.ts`, made from the final voice in step 3. Show the words exactly as spoken in the script, with the script's spelling and capitals.
    - Style, from the reference frames: one word at a time, white (#FFFFFF), bold heavy sans-serif, thin black outline, no box or shadow, centred horizontally, text centre at about 70 % of the frame height, letters about 3.5 % of the frame height tall. The reference measures the caption at rows 662-694 of 960 and 874-934 of 1280.
-   - Timing: each word appears on its start frame and stays until the next word starts (hard swap, no fade, no pop animation). Hold the last word until the voice ends.
+   - Timing: each word appears on its start frame and stays until the next word starts (hard swap, no fade, no pop animation). Hold the last word until the voice ends. In a silent action pause the word leaves the screen about 0.5 s after it was said (already in the example's `Captions.tsx`).
    - Words shorter than 6 frames (0.2 s), usually "a", "of", "to", "the": join them with the next word, so 2-3 words show together. Never show more than 3 words at once.
    - Keep punctuation off, except apostrophes and question marks.
    - Every pixel size scales with output height / 1920, like the post effects.
@@ -98,9 +138,11 @@ User rules that apply:
    - Make side-by-sides against reference frames with `python scripts/sbs_sheet.py out.jpg --ours ... --ref ...`.
    - Send them to an Opus max verifier: 1-3 images, a ≤200-word verdict.
 11. **Final render.**
-    - `npx remotion render src/index.ts <Comp> out/<name>/video.mp4 --codec h264 --crf 16 --scale 1.3333`
-    - Mux with `-map 0:v:0 -map 1:a:0` (Remotion writes a silent audio track).
+    - On this PC: `bash scripts/render_chunks.sh src/index.ts <Name>2K out/<name>/render/v1 <total frames> out/<name>/audio/mix.wav`, in the background. It renders in chunks, joins them and adds the sound.
+    - By hand: `npx remotion render src/index.ts <Comp> out/<name>/video.mp4 --codec h264 --crf 16 --scale 1.3333`, then mux with `-map 0:v:0 -map 1:a:0` (Remotion writes a silent audio track).
     - QA: `python scripts/short_qa.py final.mp4 out/<name>/qa shots.json` checks every frame for black, white, frozen and pop frames, plus loudness and sheets.
+    - **Motion check (required, before the outro):** `py -3.12 scripts/motion_qa.py final.mp4`. Targets: almost still under 20 %, camera moving over 45 %, separate movement over 55 %. On `LOOK AGAIN`, fix the still spans it lists; if a calm moment is on purpose, say so in the delivery message.
+    - Look at the whole video as contact sheets, 4 frames per second: no empty frames, covered faces, figures cut by the edge, or hits that miss.
     - **Caption gate (required, also for cloud renders):** `python scripts/caption_video.py check final.mp4 voice/script.json`. It looks for every caption on screen and must print `PASS`. If it prints `FAIL`, the video is not finished.
     - **Rescue without a 3D re-render:** `python scripts/caption_video.py burn final.mp4 voice/script.json final_captioned.mp4` times the words from the video's own sound, draws the same captions onto it, copies the sound untouched and runs the gate. Use it only on a video that has no captions yet, or they will be doubled.
     - Fix anything it finds, then run a deep Opus audit.
@@ -114,11 +156,17 @@ User rules that apply:
       `npx remotion render <skill-root>/templates/outro/index.tsx SagaOutro out/outro/video.mp4 --codec h264 --crf 14`,
       `ffmpeg -i out/outro/video.mp4 -i out/outro/mix.wav -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 320k -movflags +faststart <skill-root>/templates/outro/outro.mp4`.
       `LIKE_AT`, `SUB_AT` and `NAME_AT` in `Outro.tsx` and the times at the top of `outro_audio.py` must stay the same as the spoken words.
-13. **Deliver.** Only after both gates printed `PASS`; quote the `CAPTIONS n/n` and `OUTRO` lines in the delivery message. SendUserFile the final mp4 (the one with the outro), update memory, write notes.
+13. **Titles and description (required for every video that will be published; skip it for private tests).** Once the outro check printed `PASS`, without asking first:
+    - Call the `generate-video-title` skill with the video's name. It writes 3 titles in English, German, Russian and Turkish and marks the recommended one.
+    - Then call the `generate-video-description` skill for the recommended title. It writes one description in the same four languages.
+    - Both read `out/<name>/SCRIPT.md` and save to `out/<name>/youtube-titles-and-descriptions.md`. Check that the file has the `## Titles`, `## Description A` and `## Before uploading` sections.
+    - If the user later picks another title, call `generate-video-description` again for that title.
+    - In the scheduled video session, `automation/scheduled-task-prompt.md` part 3 also asks for these texts: make them once, and build `metadata.json` from this file.
+14. **Deliver.** Only after the motion, caption and outro checks printed `PASS` (or a calm moment is explained); quote the `MOTION`, `CAPTIONS n/n` and `OUTRO` lines in the delivery message. SendUserFile the final mp4 (the one with the outro). In the same message give the 3 English titles (recommended one marked), the English description, the path of the titles file and its "Before uploading" to-dos. Then update memory, write notes.
 
 ## Final look values (bridge after 4 verifier rounds; all in `templates/bridge/`)
-Start every new short from `templates/bridge/` (copy to `src/videos/<name>/`): the look lives in these values, the
-story lives in story.ts / build.ts layout / cast.ts roles. Opus max scores at the end: colour day 7, golden 5-6,
+These values are still the base of ink, lens blur, bloom and grade in the Saga style, which starts from
+`src/videos/thor_test/`. The character lines below describe the old look. Opus max scores at the end: colour day 7, golden 5-6,
 lighting 5-6, ink 6, textures 5-6, characters 7, depth 6-7, composition 6-7 (from 5/3/4/5/4/7/4/6 at the start).
 - **Light presets** (`lights.ts`, sun camera-relative and frozen per shot):
   - day: az 75 / el 48, lit [1.58,1.5,1.33], shade [.30,.29,.36], lift [.05,.06,.11] (cool tint ONLY in shade), sky

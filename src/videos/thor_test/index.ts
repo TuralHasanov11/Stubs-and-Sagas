@@ -1,6 +1,10 @@
-// Entry of the private test (REMOTION_ENTRY=src/videos/thor_test/index.ts). Not registered in src/index.ts on purpose.
+// Entry of the private test (use this file in place of src/index.ts). Not registered in src/index.ts on purpose.
+// ThorTest = 1080x1920 for checks, ThorTest2K = 1440x2560 for a final render (same picture, every size follows the height).
 import React from "react";
 import { Composition, registerRoot } from "remotion";
 import { ThorTest, THOR_TEST_FRAMES } from "./ThorTest";
 
-registerRoot(() => React.createElement(Composition, { id: "ThorTest", component: ThorTest, durationInFrames: THOR_TEST_FRAMES, fps: 30, width: 1080, height: 1920 }));
+const same = { component: ThorTest, durationInFrames: THOR_TEST_FRAMES, fps: 30 };
+registerRoot(() => React.createElement(React.Fragment, null,
+  React.createElement(Composition, { id: "ThorTest", ...same, width: 1080, height: 1920 }),
+  React.createElement(Composition, { id: "ThorTest2K", ...same, width: 1440, height: 2560 })));

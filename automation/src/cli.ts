@@ -112,7 +112,7 @@ async function store(args: StoreArgs): Promise<void> {
   });
   await appendRow(sheets, config.sheetId, row);
   console.log(`Added row ${row.id} with status "approved": "${row.title_en}".`);
-  console.log("n8n picks it up within 15 minutes when the PC is on, books the next Thu/Fri/Sat 19:00 slot and emails you.");
+  console.log("n8n picks it up within 15 minutes when the PC is on, books the next Tue/Thu/Sat 19:00 slot and emails you.");
 }
 
 export async function main(argv: string[]): Promise<number> {

@@ -247,7 +247,7 @@ export function publishInstagram(): Workflow {
   const b = new Builder("Saga Minutes - publish Instagram");
   const PICK = "$('Pick due').first().json";
   const GRAPH = `https://graph.instagram.com/{{ ${CFG}.graph_version }}`;
-  b.add("Thu/Fri/Sat 19:00", "n8n-nodes-base.scheduleTrigger", 1.2, [0, -200], { rule: { interval: [{ field: "cronExpression", expression: "0 19 * * 4-6" }] } });
+  b.add("Tue/Thu/Sat 19:00", "n8n-nodes-base.scheduleTrigger", 1.2, [0, -200], { rule: { interval: [{ field: "cronExpression", expression: "0 19 * * 2,4,6" }] } });
   // Minute 30, so it never races the 19:00 run for the same row.
   b.add("Every hour (catch up)", "n8n-nodes-base.scheduleTrigger", 1.2, [0, 0], { rule: { interval: [{ field: "cronExpression", expression: "30 * * * *" }] } });
   b.add("n8n started", "n8n-nodes-base.n8nTrigger", 1, [0, 200], { events: ["init"] });
@@ -390,7 +390,7 @@ return [{ json: { state: igContainerState(s.status_code, $runIndex), status_code
 const s = $input.first().json;
 return [{ json: { error: 'Instagram did not finish processing the video (' + s.status_code + (s.status ? ': ' + s.status : '') + ')' } }];`),
   );
-  b.chain("Thu/Fri/Sat 19:00", "Config");
+  b.chain("Tue/Thu/Sat 19:00", "Config");
   b.chain("Every hour (catch up)", "Config");
   b.chain("n8n started", "Config");
   b.chain("Config", "Read videos", "Read settings", "Pick due", "Lock row", "Create container", "Download video", "Upload to Instagram", "Wait 30 s", "Check container", "Decide", "Ready?");

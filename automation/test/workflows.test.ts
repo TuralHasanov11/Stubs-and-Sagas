@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DateTime } from "luxon";
+import { SLOT } from "../n8n/code/publishing.js";
 import { WORKFLOWS, type Workflow } from "../n8n/build.js";
 
 const built = Object.entries(WORKFLOWS).map(([file, make]) => [file, make()] as const);
@@ -70,6 +71,11 @@ describe("Code node entry snippets", () => {
     const out = await run(nodeCode("schedule-youtube", "Pick next"), { input: [{ id: "a", status: "approved", created_at: "1" }], nodes: {} });
     expect(out[0].json.id).toBe("a");
     expect(out[0].json.slot).toMatch(/T1[78]:00:00Z$/);
+  });
+
+  it("Instagram runs on the same days as the booked slots", () => {
+    const wf = JSON.stringify(JSON.parse(fs.readFileSync(new URL("../n8n/workflows/publish-instagram.json", import.meta.url), "utf8")).nodes);
+    expect(wf).toContain(`0 19 * * ${SLOT.weekdays.join(",")}`);
   });
 
   it("Pick due does nothing in a dry run", async () => {
