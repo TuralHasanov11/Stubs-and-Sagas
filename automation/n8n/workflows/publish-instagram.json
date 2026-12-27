@@ -1,0 +1,1587 @@
+{
+  "id": "SagaMinutesIGpub",
+  "name": "Saga Minutes - publish Instagram",
+  "nodes": [
+    {
+      "id": "d554cc91-8ee6-1508-0989-623b6b2a64a1",
+      "name": "Thu/Fri/Sat 19:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 19 * * 4-6"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "80a2f0a8-2e11-5b85-6914-aa692aefa9c9",
+      "name": "Every hour (catch up)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 * * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4bb89dc7-ce02-1c93-f7de-87154409d94d",
+      "name": "n8n started",
+      "type": "n8n-nodes-base.n8nTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "events": [
+          "init"
+        ]
+      }
+    },
+    {
+      "id": "345314d3-849a-d1dc-ca9d-2de7c9fe4c43",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "730d7e6f-6b4c-20a6-610a-24fc26779281",
+              "name": "dry_run",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "b723c70c-06e1-c878-ede9-e96ee122a030",
+              "name": "sheet_id",
+              "value": "PASTE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "ff6260ee-4cdb-8112-037d-81979052d3f1",
+              "name": "test_sheet_id",
+              "value": "PASTE_TEST_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "46db1289-0644-aacc-26b1-d48ac00e1f0a",
+              "name": "notify_email",
+              "value": "PASTE_YOUR_GMAIL",
+              "type": "string"
+            },
+            {
+              "id": "31ce69fe-5eb2-18b4-aa58-eeed8cf23b93",
+              "name": "ig_user_id",
+              "value": "PASTE_INSTAGRAM_USER_ID",
+              "type": "string"
+            },
+            {
+              "id": "86911a94-d16d-8009-5c96-ab54ed3609da",
+              "name": "graph_version",
+              "value": "v24.0",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "153647ab-7ae3-4a66-9e14-4b0221a40699",
+      "name": "Read videos",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.dry_run ? $('Config').first().json.test_sheet_id : $('Config').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "videos",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "0ce6e379-26c1-52eb-11bd-aa4bb3797d7d",
+      "name": "Read settings",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.dry_run ? $('Config').first().json.test_sheet_id : $('Config').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "settings",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "2cecdddb-9a1e-8f6b-f7f1-8f5a18911047",
+      "name": "Pick due",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Pure functions used by the n8n Code nodes. n8n/build.ts copies this file into each Code node\n// (with the `export` words removed) and adds a few lines that call one function.\n// Tests import it directly. Luxon's DateTime is passed in: n8n provides it, tests use the npm package.\n\nconst SLOT = { zone: \"Europe/Berlin\", weekdays: [4, 5, 6], hour: 19, bufferHours: 3 };\n\n/** Statuses that hold a booked slot. A failed row frees its slot. */\nconst BOOKED = [\"scheduling\", \"scheduled\", \"ig_publishing\", \"published\"];\n\n/**\n * First Thu/Fri/Sat 19:00 Berlin that is after the latest booked slot and at least\n * bufferHours from now. Past gaps are never filled. Returns an ISO string in UTC.\n */\nfunction nextSlot(DateTime, latestIso, nowIso, slot = SLOT) {\n  const now = DateTime.fromISO(nowIso, { zone: slot.zone });\n  const earliest = now.plus({ hours: slot.bufferHours });\n  const latest = latestIso ? DateTime.fromISO(latestIso, { zone: slot.zone }) : null;\n  const from = latest && latest > earliest ? latest : earliest;\n  let day = from.startOf(\"day\");\n  for (let i = 0; i < 15; i++, day = day.plus({ days: 1 })) {\n    const cand = day.set({ hour: slot.hour, minute: 0, second: 0, millisecond: 0 });\n    if (!slot.weekdays.includes(cand.weekday)) continue;\n    if (cand < earliest) continue;\n    if (latest && cand <= latest) continue;\n    return cand.toUTC().toISO({ suppressMilliseconds: true });\n  }\n  throw new Error(\"no slot found in the next 15 days\");\n}\n\nconst byCreated = (a, b) => String(a.created_at).localeCompare(String(b.created_at));\n\n/** Oldest approved row and the slot it gets, or null when there is nothing to schedule. */\nfunction pickNextApproved(DateTime, rows, nowIso, slot = SLOT) {\n  const valid = rows.filter((r) => r && r.id);\n  const next = valid.filter((r) => r.status === \"approved\").sort(byCreated)[0];\n  if (!next) return null;\n  const latest = valid\n    .filter((r) => BOOKED.includes(r.status) && r.scheduled_at)\n    .map((r) => DateTime.fromISO(String(r.scheduled_at)))\n    .filter((d) => d.isValid)\n    .sort((a, b) => b.toMillis() - a.toMillis())[0];\n  return { row: next, slot: nextSlot(DateTime, latest ? latest.toISO() : null, nowIso, slot) };\n}\n\n/** Body for PUT youtube/v3/videos?part=snippet,status,localizations. dryRun: private, no publishAt. */\nfunction youtubeUpdateBody(row, videoId, slotIso, dryRun) {\n  const status = { privacyStatus: \"private\", selfDeclaredMadeForKids: false };\n  if (!dryRun) status.publishAt = slotIso;\n  return {\n    id: videoId,\n    snippet: {\n      title: row.title_en,\n      description: row.desc_en,\n      categoryId: \"1\",\n      defaultLanguage: \"en\",\n      tags: String(row.tags || \"\").split(\",\").map((t) => t.trim()).filter(Boolean),\n    },\n    status,\n    localizations: {\n      de: { title: row.title_de, description: row.desc_de },\n      ru: { title: row.title_ru, description: row.desc_ru },\n      tr: { title: row.title_tr, description: row.desc_tr },\n    },\n  };\n}\n\n/** A row whose slot has come and still waits for Instagram. late: more than lateMinutes after the slot. */\nfunction pickDueInstagram(DateTime, rows, nowIso, lateMinutes = 20) {\n  const now = DateTime.fromISO(nowIso);\n  const due = rows\n    .filter((r) => r && r.id && r.status === \"scheduled\" && !r.instagram_id && r.scheduled_at)\n    .filter((r) => DateTime.fromISO(String(r.scheduled_at)) <= now)\n    .sort((a, b) => String(a.scheduled_at).localeCompare(String(b.scheduled_at)))[0];\n  if (!due) return null;\n  const minutesLate = Math.round(now.diff(DateTime.fromISO(String(due.scheduled_at)), \"minutes\").minutes);\n  return { row: due, late: minutesLate > lateMinutes, minutesLate };\n}\n\n/** What to do after polling an Instagram media container. */\nfunction igContainerState(statusCode, attempt, maxAttempts = 40) {\n  if (statusCode === \"FINISHED\") return \"publish\";\n  if (statusCode === \"ERROR\" || statusCode === \"EXPIRED\") return \"fail\";\n  return attempt + 1 >= maxAttempts ? \"fail\" : \"wait\";\n}\n\n/** The instagram row of the settings tab, or an error message when the token is missing. */\nfunction instagramSettings(rows) {\n  const row = rows.find((r) => r && r.key === \"instagram\");\n  if (!row || !row.instagram_token) return { error: \"No Instagram token in the settings tab (key = instagram).\" };\n  return { token: String(row.instagram_token), refreshedAt: row.refreshed_at || \"\", expiresAt: row.expires_at || \"\" };\n}\n\n/** Values to write after GET graph.instagram.com/refresh_access_token. */\nfunction refreshedSettings(DateTime, response, nowIso) {\n  if (!response || !response.access_token) throw new Error(\"Instagram returned no access_token\");\n  const now = DateTime.fromISO(nowIso).toUTC();\n  return {\n    key: \"instagram\",\n    instagram_token: response.access_token,\n    refreshed_at: now.toISO({ suppressMilliseconds: true }),\n    expires_at: now.plus({ seconds: Number(response.expires_in) || 0 }).toISO({ suppressMilliseconds: true }),\n  };\n}\n\n/** Pulls a readable message out of an n8n error item. */\nfunction errorMessage(json) {\n  if (!json) return \"unknown error\";\n  const e = json.error;\n  if (typeof e === \"string\") return e;\n  if (e && typeof e === \"object\") return String(e.message || e.description || JSON.stringify(e)).slice(0, 500);\n  return String(json.message || JSON.stringify(json)).slice(0, 500);\n}\n\n// ---- entry\nconst cfg = $('Config').first().json;\nif (cfg.dry_run) return []; // dry run never posts to Instagram\nconst rows = $('Read videos').all().map((i) => i.json);\nconst pick = pickDueInstagram(DateTime, rows, DateTime.now().toISO());\nif (!pick) return [];\nconst ig = instagramSettings($('Read settings').all().map((i) => i.json));\nif (ig.error) throw new Error(ig.error);\nreturn [{ json: { ...pick.row, late: pick.late, minutes_late: pick.minutesLate, token: ig.token } }];\n"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "5348c389-7435-61d3-8e22-840c369f0fa6",
+      "name": "Lock row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.dry_run ? $('Config').first().json.test_sheet_id : $('Config').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "videos",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Pick due').first().json.id }}",
+            "status": "ig_publishing",
+            "error": ""
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "slug",
+              "displayName": "slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_en",
+              "displayName": "title_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desc_en",
+              "displayName": "desc_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_de",
+              "displayName": "title_de",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desc_de",
+              "displayName": "desc_de",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_ru",
+              "displayName": "title_ru",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desc_ru",
+              "displayName": "desc_ru",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_tr",
+              "displayName": "title_tr",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desc_tr",
+              "displayName": "desc_tr",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ig_caption",
+              "displayName": "ig_caption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tags",
+              "displayName": "tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duration_s",
+              "displayName": "duration_s",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "file_size_bytes",
+              "displayName": "file_size_bytes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "drive_file_id",
+              "displayName": "drive_file_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "branch",
+              "displayName": "branch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduled_at",
+              "displayName": "scheduled_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "youtube_id",
+              "displayName": "youtube_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "instagram_id",
+              "displayName": "instagram_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "9178509a-e4db-9505-c539-4a546c08962c",
+      "name": "Create container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.instagram.com/{{ $('Config').first().json.graph_version }}/{{ $('Config').first().json.ig_user_id }}/media",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "media_type",
+              "value": "REELS"
+            },
+            {
+              "name": "upload_type",
+              "value": "resumable"
+            },
+            {
+              "name": "share_to_feed",
+              "value": "true"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $('Pick due').first().json.ig_caption }}"
+            },
+            {
+              "name": "access_token",
+              "value": "={{ $('Pick due').first().json.token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "3bbb3609-5dff-a73f-0458-0fe354e4aefb",
+      "name": "Download video",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Pick due').first().json.drive_file_id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "ef644291-6ac7-ba92-16b3-d35494e1e8c5",
+      "name": "Upload to Instagram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Create container').first().json.uri }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=OAuth {{ $('Pick due').first().json.token }}"
+            },
+            {
+              "name": "offset",
+              "value": "0"
+            },
+            {
+              "name": "file_size",
+              "value": "={{ $('Pick due').first().json.file_size_bytes }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "49f6189a-6471-0398-745d-c6f13ab7b920",
+      "name": "Wait 30 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 30,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "29070431-5438-f81b-d39e-253a7c83568e",
+      "name": "Check container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.instagram.com/{{ $('Config').first().json.graph_version }}/{{ $('Create container').first().json.id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "status_code,status"
+            },
+            {
+              "name": "access_token",
+              "value": "={{ $('Pick due').first().json.token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "2d8749cf-ff25-4a40-50cb-cab7fc0da085",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Pure functions used by the n8n Code nodes. n8n/build.ts copies this file into each Code node\n// (with the `export` words removed) and adds a few lines that call one function.\n// Tests import it directly. Luxon's DateTime is passed in: n8n provides it, tests use the npm package.\n\nconst SLOT = { zone: \"Europe/Berlin\", weekdays: [4, 5, 6], hour: 19, bufferHours: 3 };\n\n/** Statuses that hold a booked slot. A failed row frees its slot. */\nconst BOOKED = [\"scheduling\", \"scheduled\", \"ig_publishing\", \"published\"];\n\n/**\n * First Thu/Fri/Sat 19:00 Berlin that is after the latest booked slot and at least\n * bufferHours from now. Past gaps are never filled. Returns an ISO string in UTC.\n */\nfunction nextSlot(DateTime, latestIso, nowIso, slot = SLOT) {\n  const now = DateTime.fromISO(nowIso, { zone: slot.zone });\n  const earliest = now.plus({ hours: slot.bufferHours });\n  const latest = latestIso ? DateTime.fromISO(latestIso, { zone: slot.zone }) : null;\n  const from = latest && latest > earliest ? latest : earliest;\n  let day = from.startOf(\"day\");\n  for (let i = 0; i < 15; i++, day = day.plus({ days: 1 })) {\n    const cand = day.set({ hour: slot.hour, minute: 0, second: 0, millisecond: 0 });\n    if (!slot.weekdays.includes(cand.weekday)) continue;\n    if (cand < earliest) continue;\n    if (latest && cand <= latest) continue;\n    return cand.toUTC().toISO({ suppressMilliseconds: true });\n  }\n  throw new Error(\"no slot found in the next 15 days\");\n}\n\nconst byCreated = (a, b) => String(a.created_at).localeCompare(String(b.created_at));\n\n/** Oldest approved row and the slot it gets, or null when there is nothing to schedule. */\nfunction pickNextApproved(DateTime, rows, nowIso, slot = SLOT) {\n  const valid = rows.filter((r) => r && r.id);\n  const next = valid.filter((r) => r.status === \"approved\").sort(byCreated)[0];\n  if (!next) return null;\n  const latest = valid\n    .filter((r) => BOOKED.includes(r.status) && r.scheduled_at)\n    .map((r) => DateTime.fromISO(String(r.scheduled_at)))\n    .filter((d) => d.isValid)\n    .sort((a, b) => b.toMillis() - a.toMillis())[0];\n  return { row: next, slot: nextSlot(DateTime, latest ? latest.toISO() : null, nowIso, slot) };\n}\n\n/** Body for PUT youtube/v3/videos?part=snippet,status,localizations. dryRun: private, no publishAt. */\nfunction youtubeUpdateBody(row, videoId, slotIso, dryRun) {\n  const status = { privacyStatus: \"private\", selfDeclaredMadeForKids: false };\n  if (!dryRun) status.publishAt = slotIso;\n  return {\n    id: videoId,\n    snippet: {\n      title: row.title_en,\n      description: row.desc_en,\n      categoryId: \"1\",\n      defaultLanguage: \"en\",\n      tags: String(row.tags || \"\").split(\",\").map((t) => t.trim()).filter(Boolean),\n    },\n    status,\n    localizations: {\n      de: { title: row.title_de, description: row.desc_de },\n      ru: { title: row.title_ru, description: row.desc_ru },\n      tr: { title: row.title_tr, description: row.desc_tr },\n    },\n  };\n}\n\n/** A row whose slot has come and still waits for Instagram. late: more than lateMinutes after the slot. */\nfunction pickDueInstagram(DateTime, rows, nowIso, lateMinutes = 20) {\n  const now = DateTime.fromISO(nowIso);\n  const due = rows\n    .filter((r) => r && r.id && r.status === \"scheduled\" && !r.instagram_id && r.scheduled_at)\n    .filter((r) => DateTime.fromISO(String(r.scheduled_at)) <= now)\n    .sort((a, b) => String(a.scheduled_at).localeCompare(String(b.scheduled_at)))[0];\n  if (!due) return null;\n  const minutesLate = Math.round(now.diff(DateTime.fromISO(String(due.scheduled_at)), \"minutes\").minutes);\n  return { row: due, late: minutesLate > lateMinutes, minutesLate };\n}\n\n/** What to do after polling an Instagram media container. */\nfunction igContainerState(statusCode, attempt, maxAttempts = 40) {\n  if (statusCode === \"FINISHED\") return \"publish\";\n  if (statusCode === \"ERROR\" || statusCode === \"EXPIRED\") return \"fail\";\n  return attempt + 1 >= maxAttempts ? \"fail\" : \"wait\";\n}\n\n/** The instagram row of the settings tab, or an error message when the token is missing. */\nfunction instagramSettings(rows) {\n  const row = rows.find((r) => r && r.key === \"instagram\");\n  if (!row || !row.instagram_token) return { error: \"No Instagram token in the settings tab (key = instagram).\" };\n  return { token: String(row.instagram_token), refreshedAt: row.refreshed_at || \"\", expiresAt: row.expires_at || \"\" };\n}\n\n/** Values to write after GET graph.instagram.com/refresh_access_token. */\nfunction refreshedSettings(DateTime, response, nowIso) {\n  if (!response || !response.access_token) throw new Error(\"Instagram returned no access_token\");\n  const now = DateTime.fromISO(nowIso).toUTC();\n  return {\n    key: \"instagram\",\n    instagram_token: response.access_token,\n    refreshed_at: now.toISO({ suppressMilliseconds: true }),\n    expires_at: now.plus({ seconds: Number(response.expires_in) || 0 }).toISO({ suppressMilliseconds: true }),\n  };\n}\n\n/** Pulls a readable message out of an n8n error item. */\nfunction errorMessage(json) {\n  if (!json) return \"unknown error\";\n  const e = json.error;\n  if (typeof e === \"string\") return e;\n  if (e && typeof e === \"object\") return String(e.message || e.description || JSON.stringify(e)).slice(0, 500);\n  return String(json.message || JSON.stringify(json)).slice(0, 500);\n}\n\n// ---- entry\nconst s = $input.first().json;\nreturn [{ json: { state: igContainerState(s.status_code, $runIndex), status_code: s.status_code, status: s.status || '' } }];\n"
+      }
+    },
+    {
+      "id": "3398b3c5-9b9a-519c-7d24-f44752139a72",
+      "name": "Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fed2e5e8-7551-1de3-8151-0d3b4bbaf6c7",
+              "leftValue": "={{ $json.state }}",
+              "rightValue": "publish",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "687d38c7-062a-341f-3724-cac9d5ec4383",
+      "name": "Still processing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8b4275eb-fc20-191e-f66c-287e934dabc7",
+              "leftValue": "={{ $json.state }}",
+              "rightValue": "wait",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1b1fc610-c511-ba5d-9d05-916e06c2e0f1",
+      "name": "Publish reel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.instagram.com/{{ $('Config').first().json.graph_version }}/{{ $('Config').first().json.ig_user_id }}/media_publish",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "creation_id",
+              "value": "={{ $('Create container').first().json.id }}"
+            },
+            {
+              "name": "access_token",
+              "value": "={{ $('Pick due').first().json.token }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "2061679a-5e2b-c9b9-d287-cecd2214282c",
+      "name": "Mark published",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3080,
+        -100
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.dry_run ? $('Config').first().json.test_sheet_id : $('Config').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "videos",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Pick due').first().json.id }}",
+            "status": "published",
+            "instagram_id": "={{ $json.id }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "slug",
+              "displayName": "slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_en",
+              "displayName": "title_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desc_en",
+              "displayName": "desc_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_de",
+              "displayName": "title_de",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desc_de",
+              "displayName": "desc_de",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_ru",
+              "displayName": "title_ru",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desc_ru",
+              "displayName": "desc_ru",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_tr",
+              "displayName": "title_tr",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desc_tr",
+              "displayName": "desc_tr",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ig_caption",
+              "displayName": "ig_caption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tags",
+              "displayName": "tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duration_s",
+              "displayName": "duration_s",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "file_size_bytes",
+              "displayName": "file_size_bytes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "drive_file_id",
+              "displayName": "drive_file_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "branch",
+              "displayName": "branch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduled_at",
+              "displayName": "scheduled_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "youtube_id",
+              "displayName": "youtube_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "instagram_id",
+              "displayName": "instagram_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "d617dcad-ff2b-92a6-294b-1e17d97b2dff",
+      "name": "Email published",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3300,
+        -100
+      ],
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.notify_email }}",
+        "subject": "={{ ($('Pick due').first().json.late ? 'Posted late on Instagram: ' : 'Posted on Instagram: ') + $('Pick due').first().json.title_en }}",
+        "emailType": "text",
+        "message": "={{ ($('Pick due').first().json.late ? 'The 19:00 slot was missed by ' + $('Pick due').first().json.minutes_late + ' minutes (n8n was not running), so the Reel went out now.\\n\\n' : '') + 'Instagram media id: ' + $('Publish reel').first().json.id + '\\nYouTube: https://youtu.be/' + $('Pick due').first().json.youtube_id }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "1c989800-1b7b-216b-797d-ff166d9e5c19",
+      "name": "Container failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Pure functions used by the n8n Code nodes. n8n/build.ts copies this file into each Code node\n// (with the `export` words removed) and adds a few lines that call one function.\n// Tests import it directly. Luxon's DateTime is passed in: n8n provides it, tests use the npm package.\n\nconst SLOT = { zone: \"Europe/Berlin\", weekdays: [4, 5, 6], hour: 19, bufferHours: 3 };\n\n/** Statuses that hold a booked slot. A failed row frees its slot. */\nconst BOOKED = [\"scheduling\", \"scheduled\", \"ig_publishing\", \"published\"];\n\n/**\n * First Thu/Fri/Sat 19:00 Berlin that is after the latest booked slot and at least\n * bufferHours from now. Past gaps are never filled. Returns an ISO string in UTC.\n */\nfunction nextSlot(DateTime, latestIso, nowIso, slot = SLOT) {\n  const now = DateTime.fromISO(nowIso, { zone: slot.zone });\n  const earliest = now.plus({ hours: slot.bufferHours });\n  const latest = latestIso ? DateTime.fromISO(latestIso, { zone: slot.zone }) : null;\n  const from = latest && latest > earliest ? latest : earliest;\n  let day = from.startOf(\"day\");\n  for (let i = 0; i < 15; i++, day = day.plus({ days: 1 })) {\n    const cand = day.set({ hour: slot.hour, minute: 0, second: 0, millisecond: 0 });\n    if (!slot.weekdays.includes(cand.weekday)) continue;\n    if (cand < earliest) continue;\n    if (latest && cand <= latest) continue;\n    return cand.toUTC().toISO({ suppressMilliseconds: true });\n  }\n  throw new Error(\"no slot found in the next 15 days\");\n}\n\nconst byCreated = (a, b) => String(a.created_at).localeCompare(String(b.created_at));\n\n/** Oldest approved row and the slot it gets, or null when there is nothing to schedule. */\nfunction pickNextApproved(DateTime, rows, nowIso, slot = SLOT) {\n  const valid = rows.filter((r) => r && r.id);\n  const next = valid.filter((r) => r.status === \"approved\").sort(byCreated)[0];\n  if (!next) return null;\n  const latest = valid\n    .filter((r) => BOOKED.includes(r.status) && r.scheduled_at)\n    .map((r) => DateTime.fromISO(String(r.scheduled_at)))\n    .filter((d) => d.isValid)\n    .sort((a, b) => b.toMillis() - a.toMillis())[0];\n  return { row: next, slot: nextSlot(DateTime, latest ? latest.toISO() : null, nowIso, slot) };\n}\n\n/** Body for PUT youtube/v3/videos?part=snippet,status,localizations. dryRun: private, no publishAt. */\nfunction youtubeUpdateBody(row, videoId, slotIso, dryRun) {\n  const status = { privacyStatus: \"private\", selfDeclaredMadeForKids: false };\n  if (!dryRun) status.publishAt = slotIso;\n  return {\n    id: videoId,\n    snippet: {\n      title: row.title_en,\n      description: row.desc_en,\n      categoryId: \"1\",\n      defaultLanguage: \"en\",\n      tags: String(row.tags || \"\").split(\",\").map((t) => t.trim()).filter(Boolean),\n    },\n    status,\n    localizations: {\n      de: { title: row.title_de, description: row.desc_de },\n      ru: { title: row.title_ru, description: row.desc_ru },\n      tr: { title: row.title_tr, description: row.desc_tr },\n    },\n  };\n}\n\n/** A row whose slot has come and still waits for Instagram. late: more than lateMinutes after the slot. */\nfunction pickDueInstagram(DateTime, rows, nowIso, lateMinutes = 20) {\n  const now = DateTime.fromISO(nowIso);\n  const due = rows\n    .filter((r) => r && r.id && r.status === \"scheduled\" && !r.instagram_id && r.scheduled_at)\n    .filter((r) => DateTime.fromISO(String(r.scheduled_at)) <= now)\n    .sort((a, b) => String(a.scheduled_at).localeCompare(String(b.scheduled_at)))[0];\n  if (!due) return null;\n  const minutesLate = Math.round(now.diff(DateTime.fromISO(String(due.scheduled_at)), \"minutes\").minutes);\n  return { row: due, late: minutesLate > lateMinutes, minutesLate };\n}\n\n/** What to do after polling an Instagram media container. */\nfunction igContainerState(statusCode, attempt, maxAttempts = 40) {\n  if (statusCode === \"FINISHED\") return \"publish\";\n  if (statusCode === \"ERROR\" || statusCode === \"EXPIRED\") return \"fail\";\n  return attempt + 1 >= maxAttempts ? \"fail\" : \"wait\";\n}\n\n/** The instagram row of the settings tab, or an error message when the token is missing. */\nfunction instagramSettings(rows) {\n  const row = rows.find((r) => r && r.key === \"instagram\");\n  if (!row || !row.instagram_token) return { error: \"No Instagram token in the settings tab (key = instagram).\" };\n  return { token: String(row.instagram_token), refreshedAt: row.refreshed_at || \"\", expiresAt: row.expires_at || \"\" };\n}\n\n/** Values to write after GET graph.instagram.com/refresh_access_token. */\nfunction refreshedSettings(DateTime, response, nowIso) {\n  if (!response || !response.access_token) throw new Error(\"Instagram returned no access_token\");\n  const now = DateTime.fromISO(nowIso).toUTC();\n  return {\n    key: \"instagram\",\n    instagram_token: response.access_token,\n    refreshed_at: now.toISO({ suppressMilliseconds: true }),\n    expires_at: now.plus({ seconds: Number(response.expires_in) || 0 }).toISO({ suppressMilliseconds: true }),\n  };\n}\n\n/** Pulls a readable message out of an n8n error item. */\nfunction errorMessage(json) {\n  if (!json) return \"unknown error\";\n  const e = json.error;\n  if (typeof e === \"string\") return e;\n  if (e && typeof e === \"object\") return String(e.message || e.description || JSON.stringify(e)).slice(0, 500);\n  return String(json.message || JSON.stringify(json)).slice(0, 500);\n}\n\n// ---- entry\nconst s = $input.first().json;\nreturn [{ json: { error: 'Instagram did not finish processing the video (' + s.status_code + (s.status ? ': ' + s.status : '') + ')' } }];\n"
+      }
+    },
+    {
+      "id": "5ccc3e06-c37d-62d7-7d9f-a7eaad9eb5bf",
+      "name": "Failure details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Pure functions used by the n8n Code nodes. n8n/build.ts copies this file into each Code node\n// (with the `export` words removed) and adds a few lines that call one function.\n// Tests import it directly. Luxon's DateTime is passed in: n8n provides it, tests use the npm package.\n\nconst SLOT = { zone: \"Europe/Berlin\", weekdays: [4, 5, 6], hour: 19, bufferHours: 3 };\n\n/** Statuses that hold a booked slot. A failed row frees its slot. */\nconst BOOKED = [\"scheduling\", \"scheduled\", \"ig_publishing\", \"published\"];\n\n/**\n * First Thu/Fri/Sat 19:00 Berlin that is after the latest booked slot and at least\n * bufferHours from now. Past gaps are never filled. Returns an ISO string in UTC.\n */\nfunction nextSlot(DateTime, latestIso, nowIso, slot = SLOT) {\n  const now = DateTime.fromISO(nowIso, { zone: slot.zone });\n  const earliest = now.plus({ hours: slot.bufferHours });\n  const latest = latestIso ? DateTime.fromISO(latestIso, { zone: slot.zone }) : null;\n  const from = latest && latest > earliest ? latest : earliest;\n  let day = from.startOf(\"day\");\n  for (let i = 0; i < 15; i++, day = day.plus({ days: 1 })) {\n    const cand = day.set({ hour: slot.hour, minute: 0, second: 0, millisecond: 0 });\n    if (!slot.weekdays.includes(cand.weekday)) continue;\n    if (cand < earliest) continue;\n    if (latest && cand <= latest) continue;\n    return cand.toUTC().toISO({ suppressMilliseconds: true });\n  }\n  throw new Error(\"no slot found in the next 15 days\");\n}\n\nconst byCreated = (a, b) => String(a.created_at).localeCompare(String(b.created_at));\n\n/** Oldest approved row and the slot it gets, or null when there is nothing to schedule. */\nfunction pickNextApproved(DateTime, rows, nowIso, slot = SLOT) {\n  const valid = rows.filter((r) => r && r.id);\n  const next = valid.filter((r) => r.status === \"approved\").sort(byCreated)[0];\n  if (!next) return null;\n  const latest = valid\n    .filter((r) => BOOKED.includes(r.status) && r.scheduled_at)\n    .map((r) => DateTime.fromISO(String(r.scheduled_at)))\n    .filter((d) => d.isValid)\n    .sort((a, b) => b.toMillis() - a.toMillis())[0];\n  return { row: next, slot: nextSlot(DateTime, latest ? latest.toISO() : null, nowIso, slot) };\n}\n\n/** Body for PUT youtube/v3/videos?part=snippet,status,localizations. dryRun: private, no publishAt. */\nfunction youtubeUpdateBody(row, videoId, slotIso, dryRun) {\n  const status = { privacyStatus: \"private\", selfDeclaredMadeForKids: false };\n  if (!dryRun) status.publishAt = slotIso;\n  return {\n    id: videoId,\n    snippet: {\n      title: row.title_en,\n      description: row.desc_en,\n      categoryId: \"1\",\n      defaultLanguage: \"en\",\n      tags: String(row.tags || \"\").split(\",\").map((t) => t.trim()).filter(Boolean),\n    },\n    status,\n    localizations: {\n      de: { title: row.title_de, description: row.desc_de },\n      ru: { title: row.title_ru, description: row.desc_ru },\n      tr: { title: row.title_tr, description: row.desc_tr },\n    },\n  };\n}\n\n/** A row whose slot has come and still waits for Instagram. late: more than lateMinutes after the slot. */\nfunction pickDueInstagram(DateTime, rows, nowIso, lateMinutes = 20) {\n  const now = DateTime.fromISO(nowIso);\n  const due = rows\n    .filter((r) => r && r.id && r.status === \"scheduled\" && !r.instagram_id && r.scheduled_at)\n    .filter((r) => DateTime.fromISO(String(r.scheduled_at)) <= now)\n    .sort((a, b) => String(a.scheduled_at).localeCompare(String(b.scheduled_at)))[0];\n  if (!due) return null;\n  const minutesLate = Math.round(now.diff(DateTime.fromISO(String(due.scheduled_at)), \"minutes\").minutes);\n  return { row: due, late: minutesLate > lateMinutes, minutesLate };\n}\n\n/** What to do after polling an Instagram media container. */\nfunction igContainerState(statusCode, attempt, maxAttempts = 40) {\n  if (statusCode === \"FINISHED\") return \"publish\";\n  if (statusCode === \"ERROR\" || statusCode === \"EXPIRED\") return \"fail\";\n  return attempt + 1 >= maxAttempts ? \"fail\" : \"wait\";\n}\n\n/** The instagram row of the settings tab, or an error message when the token is missing. */\nfunction instagramSettings(rows) {\n  const row = rows.find((r) => r && r.key === \"instagram\");\n  if (!row || !row.instagram_token) return { error: \"No Instagram token in the settings tab (key = instagram).\" };\n  return { token: String(row.instagram_token), refreshedAt: row.refreshed_at || \"\", expiresAt: row.expires_at || \"\" };\n}\n\n/** Values to write after GET graph.instagram.com/refresh_access_token. */\nfunction refreshedSettings(DateTime, response, nowIso) {\n  if (!response || !response.access_token) throw new Error(\"Instagram returned no access_token\");\n  const now = DateTime.fromISO(nowIso).toUTC();\n  return {\n    key: \"instagram\",\n    instagram_token: response.access_token,\n    refreshed_at: now.toISO({ suppressMilliseconds: true }),\n    expires_at: now.plus({ seconds: Number(response.expires_in) || 0 }).toISO({ suppressMilliseconds: true }),\n  };\n}\n\n/** Pulls a readable message out of an n8n error item. */\nfunction errorMessage(json) {\n  if (!json) return \"unknown error\";\n  const e = json.error;\n  if (typeof e === \"string\") return e;\n  if (e && typeof e === \"object\") return String(e.message || e.description || JSON.stringify(e)).slice(0, 500);\n  return String(json.message || JSON.stringify(json)).slice(0, 500);\n}\n\n// ---- entry\nlet row = {};\ntry { row = $('Pick due').first().json; } catch (e) {}\nreturn [{ json: { id: row.id || '', title: row.title_en || '(no video picked)', error: errorMessage($input.first().json) } }];\n"
+      }
+    },
+    {
+      "id": "7cfe6564-3221-315b-e28a-d12086db6732",
+      "name": "Has row?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3300,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d21fd66c-9232-6a3a-9465-0f5a317bc3f1",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "38620c4c-5d0a-44c4-8703-0e8f9b73d554",
+      "name": "Mark failed",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3520,
+        200
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.dry_run ? $('Config').first().json.test_sheet_id : $('Config').first().json.sheet_id }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "videos",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.id }}",
+            "status": "failed",
+            "error": "={{ $json.error }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "slug",
+              "displayName": "slug",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_en",
+              "displayName": "title_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desc_en",
+              "displayName": "desc_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_de",
+              "displayName": "title_de",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desc_de",
+              "displayName": "desc_de",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_ru",
+              "displayName": "title_ru",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desc_ru",
+              "displayName": "desc_ru",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title_tr",
+              "displayName": "title_tr",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "desc_tr",
+              "displayName": "desc_tr",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ig_caption",
+              "displayName": "ig_caption",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tags",
+              "displayName": "tags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duration_s",
+              "displayName": "duration_s",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "file_size_bytes",
+              "displayName": "file_size_bytes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "drive_file_id",
+              "displayName": "drive_file_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "branch",
+              "displayName": "branch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "scheduled_at",
+              "displayName": "scheduled_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "youtube_id",
+              "displayName": "youtube_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "instagram_id",
+              "displayName": "instagram_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      }
+    },
+    {
+      "id": "db5af2e6-3793-089b-2686-b6a4630c7295",
+      "name": "Email failure",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3740,
+        300
+      ],
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.notify_email }}",
+        "subject": "={{ 'Saga Minutes: Instagram post failed for ' + $('Failure details').first().json.title }}",
+        "emailType": "text",
+        "message": "={{ 'Error: ' + $('Failure details').first().json.error + '\\n\\nThe YouTube video is not affected. To retry Instagram, set the row status back to scheduled in the sheet.' }}",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Thu/Fri/Sat 19:00": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every hour (catch up)": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "n8n started": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read videos": {
+      "main": [
+        [
+          {
+            "node": "Read settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read settings": {
+      "main": [
+        [
+          {
+            "node": "Pick due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick due": {
+      "main": [
+        [
+          {
+            "node": "Lock row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lock row": {
+      "main": [
+        [
+          {
+            "node": "Create container",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create container": {
+      "main": [
+        [
+          {
+            "node": "Download video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download video": {
+      "main": [
+        [
+          {
+            "node": "Upload to Instagram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Instagram": {
+      "main": [
+        [
+          {
+            "node": "Wait 30 s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 30 s": {
+      "main": [
+        [
+          {
+            "node": "Check container",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check container": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready?": {
+      "main": [
+        [
+          {
+            "node": "Publish reel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Still processing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still processing?": {
+      "main": [
+        [
+          {
+            "node": "Wait 30 s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Container failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish reel": {
+      "main": [
+        [
+          {
+            "node": "Mark published",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark published": {
+      "main": [
+        [
+          {
+            "node": "Email published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Container failed": {
+      "main": [
+        [
+          {
+            "node": "Failure details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failure details": {
+      "main": [
+        [
+          {
+            "node": "Has row?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has row?": {
+      "main": [
+        [
+          {
+            "node": "Mark failed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark failed": {
+      "main": [
+        [
+          {
+            "node": "Email failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Berlin",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all"
+  },
+  "active": false
+}

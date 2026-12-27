@@ -1,8 +1,8 @@
-# Stub & Saga — Business Overview
+# Saga Minutes — Business Overview
 
 ## Business and channel concept
 
-Stub & Saga is a planned YouTube channel focused on animated storytelling about mythology and real historical events.
+Saga Minutes is a planned YouTube channel focused on animated storytelling about mythology and real historical events.
 
 The videos will tell stories about mythological characters and events, as well as real historical events and figures. Example mythology topics include questions such as “How did Hercules die?” and “Why has Thor got a scar?”
 
@@ -67,7 +67,7 @@ The creator would also like the videos to be dubbed into:
 
 The creator will work behind the scenes and does not plan to appear in the videos. The channel is intended to be an independent entertainment brand rather than a personal channel built around the creator.
 
-The planned channel name is **Stub & Saga**.
+The channel name is **Saga Minutes**. It was previously called Stub & Saga (also written Stubs & Sagas).
 
 ## Current stage
 

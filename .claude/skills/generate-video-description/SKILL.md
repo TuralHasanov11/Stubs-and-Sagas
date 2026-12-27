@@ -5,7 +5,7 @@ description: Write the YouTube description for a Saga Minutes video (mythology o
 
 # Generate Video Description
 
-Write the text that goes under a Saga Minutes video on YouTube. The user has confirmed that the channel is called Saga Minutes. Older documents such as `docs/business-overview.md` still say "Stub & Saga", so don't ask about the name. The channel tells mythology and history stories as short animated videos. The audience is everyone, from mythology fans to casual viewers. Entertainment comes first.
+Write the text that goes under a Saga Minutes video on YouTube. The user has confirmed that the channel is called Saga Minutes. Its old name was "Stub & Saga"; don't use it, and don't ask about the name. The channel tells mythology and history stories as short animated videos. The audience is everyone, from mythology fans to casual viewers. Entertainment comes first.
 
 ## 1. Find the video
 
