@@ -16,32 +16,38 @@ const berlin = (s: string): string => DateTime.fromISO(s, { zone: "Europe/Berlin
 const asBerlin = (iso: string): string => DateTime.fromISO(iso).setZone("Europe/Berlin").toFormat("ccc yyyy-LL-dd HH:mm");
 
 describe("nextSlot", () => {
-  it("takes the next Thu/Fri/Sat 19:00 when nothing is booked", () => {
-    // Monday 28 Dec 2026, 21:00 -> Thursday 31 Dec
-    expect(asBerlin(nextSlot(DateTime, null, berlin("2026-12-28T21:00")))).toBe("Thu 2026-12-31 19:00");
+  it("takes the next Tue/Thu/Sat 19:00 when nothing is booked", () => {
+    // Monday 28 Dec 2026, 21:00 -> Tuesday 29 Dec
+    expect(asBerlin(nextSlot(DateTime, null, berlin("2026-12-28T21:00")))).toBe("Tue 2026-12-29 19:00");
   });
 
   it("goes after the latest booked slot", () => {
-    expect(asBerlin(nextSlot(DateTime, berlin("2026-12-31T19:00"), berlin("2026-12-28T21:00")))).toBe("Fri 2027-01-01 19:00");
-    expect(asBerlin(nextSlot(DateTime, berlin("2027-01-02T19:00"), berlin("2026-12-28T21:00")))).toBe("Thu 2027-01-07 19:00");
+    expect(asBerlin(nextSlot(DateTime, berlin("2026-12-29T19:00"), berlin("2026-12-28T21:00")))).toBe("Thu 2026-12-31 19:00");
+    expect(asBerlin(nextSlot(DateTime, berlin("2026-12-31T19:00"), berlin("2026-12-28T21:00")))).toBe("Sat 2027-01-02 19:00");
+    expect(asBerlin(nextSlot(DateTime, berlin("2027-01-02T19:00"), berlin("2026-12-28T21:00")))).toBe("Tue 2027-01-05 19:00");
+  });
+
+  it("follows an old Friday booking with the next new day", () => {
+    // Fridays were publishing days until 28 Dec 2026; rows booked then keep their date
+    expect(asBerlin(nextSlot(DateTime, berlin("2027-01-01T19:00"), berlin("2026-12-28T21:00")))).toBe("Sat 2027-01-02 19:00");
   });
 
   it("never fills a gap in the past", () => {
     // latest booking was weeks ago; the next slot is still the first one after now
-    expect(asBerlin(nextSlot(DateTime, berlin("2026-11-05T19:00"), berlin("2026-12-29T10:00")))).toBe("Thu 2026-12-31 19:00");
+    expect(asBerlin(nextSlot(DateTime, berlin("2026-11-05T19:00"), berlin("2026-12-29T10:00")))).toBe("Tue 2026-12-29 19:00");
   });
 
   it("keeps a 3 hour buffer before the slot", () => {
     expect(asBerlin(nextSlot(DateTime, null, berlin("2026-12-31T15:59")))).toBe("Thu 2026-12-31 19:00");
-    expect(asBerlin(nextSlot(DateTime, null, berlin("2026-12-31T16:01")))).toBe("Fri 2027-01-01 19:00");
+    expect(asBerlin(nextSlot(DateTime, null, berlin("2026-12-31T16:01")))).toBe("Sat 2027-01-02 19:00");
   });
 
   it("stays at 19:00 Berlin across daylight saving changes", () => {
     // Summer time starts Sunday 28 March 2027
     const slot = nextSlot(DateTime, berlin("2027-03-27T19:00"), berlin("2027-03-26T08:00"));
-    expect(asBerlin(slot)).toBe("Thu 2027-04-01 19:00");
-    expect(slot).toBe("2027-04-01T17:00:00Z");
-    expect(nextSlot(DateTime, null, berlin("2027-01-04T08:00"))).toBe("2027-01-07T18:00:00Z");
+    expect(asBerlin(slot)).toBe("Tue 2027-03-30 19:00");
+    expect(slot).toBe("2027-03-30T17:00:00Z");
+    expect(nextSlot(DateTime, null, berlin("2027-01-04T08:00"))).toBe("2027-01-05T18:00:00Z");
   });
 });
 
@@ -60,8 +66,8 @@ describe("pickNextApproved", () => {
     const rows = [
       row({ id: "new", created_at: "2026-12-28T20:00:00Z" }),
       row({ id: "old", created_at: "2026-12-27T20:00:00Z" }),
-      row({ id: "s1", status: "scheduled", scheduled_at: berlin("2026-12-31T19:00") }),
-      row({ id: "s2", status: "scheduling", scheduled_at: berlin("2027-01-01T19:00") }),
+      row({ id: "s1", status: "scheduled", scheduled_at: berlin("2026-12-29T19:00") }),
+      row({ id: "s2", status: "scheduling", scheduled_at: berlin("2026-12-31T19:00") }),
     ];
     const pick = pickNextApproved(DateTime, rows, now)!;
     expect(pick.row.id).toBe("old");
@@ -69,8 +75,8 @@ describe("pickNextApproved", () => {
   });
 
   it("frees the slot of a failed row", () => {
-    const rows = [row({ id: "a" }), row({ id: "f", status: "failed", scheduled_at: berlin("2026-12-31T19:00") })];
-    expect(asBerlin(pickNextApproved(DateTime, rows, now)!.slot)).toBe("Thu 2026-12-31 19:00");
+    const rows = [row({ id: "a" }), row({ id: "f", status: "failed", scheduled_at: berlin("2026-12-29T19:00") })];
+    expect(asBerlin(pickNextApproved(DateTime, rows, now)!.slot)).toBe("Tue 2026-12-29 19:00");
   });
 });
 
