@@ -253,10 +253,28 @@ export const THUMB = {
 let thumbOn = false;
 export const setThumb = (on: boolean) => { thumbOn = on; };
 
+/** The opening: the video starts inside the craziest moment of the story, seen through its own camera, and then jumps back
+ *  to the beginning. Nothing is animated twice: the figures, props, light and dust of that story moment are simply shown early.
+ *  `from` = the story second it starts at, `len` = how long it lasts, `back` = the story second the video goes on from.
+ *  `back` is 0 here because the test's narration has no opening line. In a new short the narration holds the line, so use
+ *  `back: OPENING.len` there, and T("...") also counts the words of that line. End before the outcome is visible. */
+export const OPENING = {
+  from: B.heaves[0] - 0.3, len: 3.2, back: 0,
+  cam: (u: number): Cam => S({ x: CX - 0.36, y: 0.82, d: 8.3 - 0.28 * u, px: -0.9 + 0.3 * u, py: -0.25, roll: 0.05 - 0.025 * u, fov: 42 }),
+};
+let openOn = false, openAt: number | null = null;
+export const setOpening = (on: boolean) => { openOn = on; };
+/** the story second shown at second `t` of the video; call it once per frame, before anything is drawn */
+export const storyTime = (t: number) => {
+  openAt = openOn && t < OPENING.len - 1e-6 ? t : null;
+  return !openOn ? t : openAt !== null ? OPENING.from + t : OPENING.back + t - OPENING.len;
+};
+
 export const camAt = (t: number): Cam => {
   if (thumbOn) return THUMB.cam;
   let c = CAM[0].s(t);
   for (let i = 1; i < CAM.length; i++) { const k = CAM[i]; if (t < k.t) break; c = k.d ? mixCam(c, k.s(t), glide((t - k.t) / k.d)) : k.s(t); }
+  if (openAt !== null) c = OPENING.cam(openAt);
   let a = 0;
   for (const [at, g] of KICK) { const n = Math.floor((t - at) * FPS + 1e-6); if (n >= 0 && n < 9) a += g * (n % 2 ? -1 : 1) * (1 - n / 9) ** 1.5; }
   const wob = 0.035, m = 0.012 * a * Math.hypot(c.pos[2], 0);

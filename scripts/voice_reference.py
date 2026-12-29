@@ -108,6 +108,9 @@ def main():
                     )
                     device = "cuda" if torch.cuda.is_available() else "cpu"
                     model = ChatterboxTurboTTS.from_pretrained(device=device)
+                    # numpy 2 turns the loudness-matched sample into float64, which the model refuses: back to float32.
+                    match_loudness = model.norm_loudness
+                    model.norm_loudness = lambda wav, sr, *a, **k: match_loudness(wav, sr, *a, **k).astype("float32")
                     # Same conditioning as generate(audio_prompt_path=...) applies, done once.
                     model.prepare_conditionals(str(prompt_path), exaggeration=0.0)
                 print(f"Generating reference-voice segment {index + 1}/{len(plan)} (seed {seed})...", flush=True)

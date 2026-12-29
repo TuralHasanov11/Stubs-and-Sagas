@@ -30,6 +30,7 @@ User rules that apply:
 - Final export 2K vertical: 1440x2560, `--scale 1.3333`.
 - Opus max verifies every check.
 - Save after every step.
+- **Every video opens on the craziest moment of its story** (approved 2026-12-27, see "The opening" below). The picture must make people wonder before a single word is spoken.
 - Every published video is delivered with a thumbnail (see step 13), and with 3 titles and a description in four languages (see step 14).
 - "Just do it" once the script is approved.
 
@@ -71,18 +72,67 @@ disagrees with this section, this section wins.
 **Light:** two or three clearly different light moods per short (`lights.ts`: golden, storm, day). Strong figures get edge
 light plus one local light. White flashes at most 0.55 strong, for 4 frames.
 
+**Lessons from the Sekhmet short** (`src/videos/sekhmet/`, the first published-style short in this look; good second example):
+- Camera: a push straight in hardly moves the background. Add a slow arc of the lens around the figures to every shot (`arc` in its
+  `stage.ts`): the background slides behind them and no hold looks still.
+- `arms()` in its `stage.ts` picks the elbow side, so that arms do not cross faces. Use it for every figure.
+- An action must read without words: "drinking" first looked like swimming, until a big tongue and a stained chin were added.
+- No drawn letters in the picture either: sleep is shown with a snore bubble, not with "Z".
+- Egyptian figures (Ra, Hathor, Sekhmet, Shu, Geb, Nut, four humans, the heavenly cow) are in `src/cast/egyptians.ts`.
+  `node scripts/cast_sheet.mjs cast <out.png> ra,hathor` draws only the named figures.
+- Voice: a failing name is best fixed by recording 2-3 spellings with 2 seeds each and reading their sounds. Taken from cache, joining takes seconds.
+
 **Speed:** the time of a frame is almost only the number of pixels painted for cards. Always draw through `CardStage`, and
 give every glow, shadow and trail a small `max` (256-512). At 1440x2560 expect 0.3-0.9 s per frame on this PC. If it is
 much slower, count the painted pixels first; the graphics card and the scenery were not the cause last time.
+
+## The opening: craziest moment first, explained later
+Most people decide in the first seconds, often with the sound off. So the video starts in the middle of its strangest
+moment, and then goes back to explain how it came to that.
+
+| Time | What happens |
+|---|---|
+| 0-1.5 s | The craziest moment, already moving in the first frame. Sound effects, no voice, no caption |
+| 1.5-4 s | The narrator says ONE short line about it ("Thor is losing to a leg."). It adds what the picture cannot say, or makes it funnier; it never describes the picture |
+| about 3-4.5 s | Hard cut before the outcome is visible, back to the beginning of the story |
+| later | The story reaches that moment again, from another camera, and now we see how it ends |
+
+**Choosing the moment** (before the script is written):
+- Write down three candidates from the sources. For each: what is seen, what is strange about it, what question it raises.
+- Take the one a stranger understands without words. One clear action, one or two main figures, impossible or absurd at first
+  sight. A god standing, talking or posing is never an opening; neither is a landscape.
+- It must really happen in the myth or the history, at the place in the story where we return to it.
+- It must not give away the ending or the last joke. Thor under the giant's leg: yes. The baby who lifts it: no.
+- Put the chosen moment, the other two and the reason in `SCRIPT.md`, and show them with the script when you ask for approval.
+
+**Making it**
+- Script: the opening line is segment 1. Add `"lead": 1.5` at the top level of `voice/script.json` (next to `segments`): the
+  second at which the first word is spoken. `voice_pauses.py` adds that silence. Segment 1 gets a `pause` of about 0.4.
+- Segment 2 starts the story. A short bridge is fine ("It started with a horse race."), "let me explain" is not.
+- Picture: `OPENING` in `stage.ts` (example in `thor_test`). It shows the real story moment early (`from`, `len`) through its own
+  camera (`cam`), so nothing is animated twice. Set `back: OPENING.len`, call `setOpening(true)` in the main composition, and
+  let the story's own first beat start at `OPENING.len`. `T("...")` also counts the words of the opening line: use its second
+  argument when the same words come again.
+- Camera: closer or from another side than the later shot, all main figures inside the picture, a slow push in. The
+  strange thing sits in the middle, above the caption band.
+- Sound: `beats.mjs` passes the opening on, and `saga_audio.py` plays that moment's effects early by itself. Give the opening
+  its own music section in `SEC`, and let the music change at the cut.
+- When the story gets back there, do not repeat the opening line. Go on to the outcome.
+
+**Checking it** (before the rest is animated, and again on the final video):
+- Render the opening as a moving test and run `py -3.12 scripts/opening_check.py <video> out/<name>/opening/sheet.jpg --words src/videos/<name>/timing.ts`.
+  It must print `PASS`.
+- Then look at the sheet as a stranger would and write one sentence: who is there, and what is strange? If that sentence
+  needs the script, change the camera, the pose or the moment.
 
 ## Pipeline
 1. **Topic and facts.** Pick one surprising true story with a physical cause and effect (it should be visual), plus a simple everyday analogy that explains it.
    - Write the facts with their source at the top of `SCRIPT.md`.
 2. **Script** (natural speaking pace; length set by the story, under 3 minutes). Beat formula from the bridge short:
-   - **Hook:** the absurd fact in one line ("Seventy-four soldiers knocked down an iron bridge just by walking across it.").
+   - **Hook:** the opening described above: the craziest moment as a picture, then one short line about it. Pick the moment before you write the rest.
    - **Setting:** year, place, pride.
    - **Action:** escalation over three or four beats, each a little bigger.
-   - **Snap:** the moment it breaks.
+   - **Snap:** the moment it breaks. Usually this is where the opening's moment comes back, this time with its outcome.
    - **Deadpan double line:** "Luckily ... / Unluckily ...".
    - **Explanation:** one physics idea through an everyday analogy (the kid on a swing).
    - **Consequence:** the rule it created.
@@ -98,7 +148,7 @@ much slower, count the painted pixels first; the graphics card and the scenery w
    - Treat the generated transcript and timings as a draft: the helper warns if the transcript differs from the requested speech, but always hand-check pronunciation and every word boundary before animating.
    - Recording your own voice and aligning it with another speech-to-text tool remains supported. Put audio and timings in the project folder, e.g. `~/bridge-short/voice/`.
    - **Caption timings:** once the voice is final, run `python scripts/caption_video.py align voice/voice.wav voice/script.json src/videos/<name>/timing.ts`. It finds every script word in the sound itself, so it is more exact than Whisper's words.json and keeps the script's spelling of names. Use these times for the animation too. It needs the same Python as voice cloning (torch, torchaudio, numpy, Pillow); set `TORCH_HOME` to a drive with space (360 MB model, first run only).
-   - **Action pauses** (only when the script has `pause` values): align the new voice to `raw.json`, run `py -3.12 scripts/voice_pauses.py out/<name>/voice out/<name>/voice/raw.json`, then align the new voice.wav to `timing.ts`. It adds silence only.
+   - **Silences** (always: every script has a `lead`, most have `pause` values): align the new voice to `raw.json`, run `py -3.12 scripts/voice_pauses.py out/<name>/voice out/<name>/voice/raw.json`, then align the new voice.wav to `timing.ts`. It adds silence only.
    - A sentence marked `LISTEN` in its table is probably not spoken as written: listen and fix it before going on.
    - Everything is timed to that file. It must come from the exact voice.wav that goes into the mix. If the voice is edited after alignment (trimmed, re-cut), run the alignment again on the edited file; old timings drift and the captions and shots go out of sync.
    - Keep the voice at its natural speed. Never apply a tempo change (no rubberband/atempo speed-up).
@@ -142,6 +192,7 @@ much slower, count the painted pixels first; the graphics card and the scenery w
     - By hand: `npx remotion render src/index.ts <Comp> out/<name>/video.mp4 --codec h264 --crf 16 --scale 1.3333`, then mux with `-map 0:v:0 -map 1:a:0` (Remotion writes a silent audio track).
     - QA: `python scripts/short_qa.py final.mp4 out/<name>/qa shots.json` checks every frame for black, white, frozen and pop frames, plus loudness and sheets.
     - **Motion check (required, before the outro):** `py -3.12 scripts/motion_qa.py final.mp4`. Targets: almost still under 20 %, camera moving over 45 %, separate movement over 55 %. On `LOOK AGAIN`, fix the still spans it lists; if a calm moment is on purpose, say so in the delivery message.
+    - **Opening check (required, before the outro):** `py -3.12 scripts/opening_check.py final.mp4 out/<name>/opening/sheet.jpg --words src/videos/<name>/timing.ts` must print `PASS`, and the sheet must be clear without words.
     - Look at the whole video as contact sheets, 4 frames per second: no empty frames, covered faces, figures cut by the edge, or hits that miss.
     - **Caption gate (required, also for cloud renders):** `python scripts/caption_video.py check final.mp4 voice/script.json`. It looks for every caption on screen and must print `PASS`. If it prints `FAIL`, the video is not finished.
     - **Rescue without a 3D re-render:** `python scripts/caption_video.py burn final.mp4 voice/script.json final_captioned.mp4` times the words from the video's own sound, draws the same captions onto it, copies the sound untouched and runs the gate. Use it only on a video that has no captions yet, or they will be doubled.
@@ -157,7 +208,7 @@ much slower, count the painted pixels first; the graphics card and the scenery w
       `ffmpeg -i out/outro/video.mp4 -i out/outro/mix.wav -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 320k -movflags +faststart <skill-root>/templates/outro/outro.mp4`.
       `LIKE_AT`, `SUB_AT` and `NAME_AT` in `Outro.tsx` and the times at the top of `outro_audio.py` must stay the same as the spoken words.
 13. **Thumbnail (required for every video that will be published; skip it for private tests).** One 1080x1920 picture, the same for YouTube and Instagram.
-    - Pick the strongest moment of the story: one big figure (at most two) with a clear face and a strong pose. Do not take a frame of the video as it is. In `stage.ts` fill in `THUMB`: the time (light and sky), the figures with their own exaggerated pose, and a close camera. Leave the top 45 % free for the words, and keep the prop that tells the story inside the picture. Example: `THUMB` and `ThorTestThumb` in `src/videos/thor_test/`.
+    - Pick the strongest moment of the story, usually the same one as the opening, so people see at once what they clicked on: one big figure (at most two) with a clear face and a strong pose. Do not take a frame of the video as it is. In `stage.ts` fill in `THUMB`: the time (light and sky), the figures with their own exaggerated pose, and a close camera. Leave the top 45 % free for the words, and keep the prop that tells the story inside the picture. Example: `THUMB` and `ThorTestThumb` in `src/videos/thor_test/`.
     - Register `<Name>Thumb` (1 frame, 1080x1920) and render it: `npx remotion still src/index.ts <Name>Thumb out/<name>/thumb/still.png --gl=angle`.
     - Add 2-4 words: `py -3.12 scripts/thumbnail.py out/<name>/thumb/still.png "TWO TO FOUR WORDS" out/<name>/thumb/thumbnail.jpg --accent WORD`. The words add to the title instead of repeating it, and must be true to the story. English only.
     - Look at the picture and at `thumbnail_check.jpg` (phone size and Instagram's 3:4 grid). At phone size you must see at once who it is, what is happening, and read the words. Move the camera and render again until that works.
@@ -168,7 +219,7 @@ much slower, count the painted pixels first; the graphics card and the scenery w
     - Both read `out/<name>/SCRIPT.md` and save to `out/<name>/youtube-titles-and-descriptions.md`. Check that the file has the `## Titles`, `## Description A` and `## Before uploading` sections.
     - If the user later picks another title, call `generate-video-description` again for that title.
     - In the daily session, `automation/session-prompt.md` part 4 asks for these texts: make them once, and build `metadata.json` from this file.
-15. **Deliver.** Only after the motion, caption and outro checks printed `PASS` (or a calm moment is explained); quote the `MOTION`, `CAPTIONS n/n` and `OUTRO` lines in the delivery message. SendUserFile the final mp4 (the one with the outro) and the thumbnail. In the same message give the 3 English titles (recommended one marked), the English description, the path of the titles file and its "Before uploading" to-dos. Then update memory, write notes.
+15. **Deliver.** Only after the opening, motion, caption and outro checks printed `PASS` (or a calm moment is explained); quote the `OPENING`, `MOTION`, `CAPTIONS n/n` and `OUTRO` lines in the delivery message. SendUserFile the final mp4 (the one with the outro) and the thumbnail. In the same message give the 3 English titles (recommended one marked), the English description, the path of the titles file and its "Before uploading" to-dos. Then update memory, write notes.
 
 ## Final look values (bridge after 4 verifier rounds; all in `templates/bridge/`)
 These values are still the base of ink, lens blur, bloom and grade in the Saga style, which starts from

@@ -17,7 +17,7 @@ If `saga next` names a video:
 1. Run `saga fixing <id>`.
 2. Read `fix_notes`. The lines of the newest version are the job. The lines of earlier versions were already asked for: keep those changes.
 3. Find the video's folder from `local_path` (out/<name>/) and its code in src/videos/<name>/. If the note says something unclear, or if the fix changes the narration, ask the owner in this session and wait: a changed script needs their approval. Otherwise start without asking.
-4. Change only what the note asks for. Render to a new folder (render/v2, v3, ...), never over the old version. Repeat every check of the skill: motion, captions, outro. A changed thumbnail, title or description counts as a fix too, and then the video itself may stay the same.
+4. Change only what the note asks for. Render to a new folder (render/v2, v3, ...), never over the old version. Repeat every check of the skill: opening, motion, captions, outro. A changed thumbnail, title or description counts as a fix too, and then the video itself may stay the same.
 5. Hand it over as in part 4, with `--fix <id>`.
 6. Run `saga next` again and fix the next one, until it says null. Then go on with part 3.
 
@@ -25,13 +25,13 @@ If `saga next` names a video:
 
 Ask the owner, in one short message: "What should the next video be about?" Say they can reply with a topic, a question or a full story. Then stop and wait. Do not suggest or choose an idea, and do not start any work, unless the owner asks for suggestions. If you send a notification, send it before that message. No reply means no new video today.
 
-When the owner replies with an idea: call the cartoon-3d-short skill (.claude/skills/cartoon-3d-short/SKILL.md) and follow it from start to finish. The owner often answers from a phone and sees only your chat messages. So where the skill needs the script approved, put the full script in your message and wait. After approval, carry on without questions unless you are blocked, with one exception: when the story needs a character that is not in src/cast/bible.ts yet, design it as the skill says, send the character sheet as an image, and wait for the owner's OK before animating it.
+When the owner replies with an idea: call the cartoon-3d-short skill (.claude/skills/cartoon-3d-short/SKILL.md) and follow it from start to finish. The owner often answers from a phone and sees only your chat messages. So where the skill needs the script approved, put the full script in your message, with the chosen opening moment and the two other candidates, and wait. After approval, carry on without questions unless you are blocked, with one exception: when the story needs a character that is not in src/cast/bible.ts yet, design it as the skill says, send the character sheet as an image, and wait for the owner's OK before animating it.
 
 Use the skill's "Saga style" (example code: src/videos/thor_test/). The Thor test itself is private: never hand it over or publish it.
 
 ## PART 4: hand the video over
 
-As soon as the final video passes the motion, caption and outro checks:
+As soon as the final video passes the opening, motion, caption and outro checks:
 
 1. Make the thumbnail, the titles and the description as the skill says (steps 13 and 14). Leave out any channel-link line that still has a placeholder in square brackets.
 2. Write out/<name>/metadata.json in the format in automation/README.md. Run `saga check <metadata.json>` and fix the file until it prints PASS.

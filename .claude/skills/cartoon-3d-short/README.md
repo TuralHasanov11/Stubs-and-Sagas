@@ -13,7 +13,7 @@ Proven on **The Bridge That Fell for a Song**, a 67 s short about the 1831 Broug
 | `templates/bridge/` | The full source of the bridge short: world, characters, ink, lens blur, grade, story/camera, word-by-word captions |
 | `templates/outro/` | The "Like and Subscribe" scene that closes every video: the ready `outro.mp4` plus its source (picture, characters, sound, voice line) |
 | `templates/audio/` | The synthesized sound: SFX, march music, the mix with ducking and loudness |
-| `templates/scripts/` | Local Kokoro/Chatterbox voice generation and Whisper timing, batch stills, side-by-side sheets, shot merge, frame-by-frame QA helpers, and `caption_video.py` (word timing, burning captions onto a finished video, and the check that they are there), and `add_outro.py` (adds the closing scene and checks it) |
+| `templates/scripts/` | Local Kokoro/Chatterbox voice generation and Whisper timing, batch stills, side-by-side sheets, shot merge, frame-by-frame QA helpers, and `caption_video.py` (word timing, burning captions onto a finished video, and the check that they are there), `add_outro.py` (adds the closing scene and checks it), and `opening_check.py` (checks the first seconds) |
 | `references/STYLE_BIBLE.md` | The script and visual formula measured from 20 reference shorts |
 | `references/reports/` | Seven measured reports: motion, depth, textures, characters, lighting, outlines, grade |
 | `references/frames/` | 38 full-size reference frames (540x960) to compare your frames against |

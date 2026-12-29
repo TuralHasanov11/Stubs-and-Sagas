@@ -1,5 +1,6 @@
 // Model sheets for the shared cast, drawn without a browser (a small canvas-to-SVG shim), in a few seconds:
 //   node scripts/cast_sheet.mjs cast  out/cast/cast.png      every figure in the bible, with its silhouette
+//   node scripts/cast_sheet.mjs cast  out/cast/x.png ra,cow  only these figures ("cow" = Nut as the sky cow)
 //   node scripts/cast_sheet.mjs poses out/cast/poses.png     every pose in actions.ts, plus the run and the walk
 import fs from "node:fs";
 import path from "node:path";
@@ -7,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import sharp from "sharp";
 
-const [, , kind = "cast", target = `out/cast/${kind}.png`] = process.argv;
+const [, , kind = "cast", target = `out/cast/${kind}.png`, only] = process.argv;
 const bundle = path.resolve(".remotion-tmp", `cast_sheet_${process.pid}.mjs`);
 fs.mkdirSync(path.dirname(bundle), { recursive: true });
 await build({ stdin: { contents: 'export * from "./src/cast/rig"; export * from "./src/cast/bible"; export * from "./src/cast/actions";', resolveDir: process.cwd(), loader: "ts" }, bundle: true, format: "esm", platform: "node", outfile: bundle, logLevel: "error" });
@@ -44,11 +45,20 @@ const who = (name, x, y, s, p, flip = false) => {
 const label = (t, x, y, size = 24, weight = "bold ") => { ctx.fillStyle = "#241726"; ctx.font = `${weight}${size}px Arial`; ctx.textAlign = "center"; ctx.fillText(t, x, y); };
 const back = (w, h) => { W = w; H = h; ctx.fillStyle = "#e9e2d3"; ctx.fillRect(0, 0, w, h); };
 if (kind === "cast") {
-  const names = Object.keys(K.BIBLE), step = 380;
-  back(names.length * step + 40, 1280);
+  const names = only ? only.split(",") : Object.keys(K.BIBLE), step = 380;
+  back(names.length * step + 40 + (names.includes("cow") ? 300 : names.includes("boar") ? 60 : 0), 1280);
   names.forEach((n, i) => {
+    if (n === "cow") {
+      const x = 360 + i * step; for (const [y, s] of [[700, 0.95], [1220, 0.6]]) { const k = out.length; ctx.save(); ctx.translate(x, y); ctx.scale(s, s); K.drawCow(ctx, light, { step: 0.06, head: 0, blink: 0, tail: 0.6 }); ctx.restore(); if (y > 1000) for (let q = k; q < out.length; q++) out[q] = /<rect|<g/.test(out[q]) ? "" : out[q].replace(/(fill|stroke)="(?!none)[^"]*"/g, '$1="#241726"'); }
+      label("Nut as the sky cow", x, 760); return;
+    }
+    if (n === "boar" || n === "fly") {
+      const x = 210 + i * step, draw = n === "boar" ? () => K.drawBoar(ctx, light, { step: 0.06, shine: 0.5, blink: 0 }) : () => K.drawFly(ctx, light, { flap: 0.1, mood: "sly" });
+      for (const [y, s] of n === "boar" ? [[700, 0.95], [1220, 0.6]] : [[560, 1.5], [1120, 0.9]]) { const k = out.length; ctx.save(); ctx.translate(x, y); ctx.scale(s, s); draw(); ctx.restore(); if (y > 1000) for (let q = k; q < out.length; q++) out[q] = /<rect|<g/.test(out[q]) ? "" : out[q].replace(/(fill|stroke)="(?!none)[^"]*"/g, '$1="#241726"'); }
+      label(n === "boar" ? "The golden boar" : "Loki as a fly", x, 760); return;
+    }
     const e = K.BIBLE[n], x = 210 + i * step, s = 1.25 * Math.min(e.size, 1.35);
-    const p = K.pose({ crouch: 8, hands: [[-60, -12], [70, -56]], hold: e.carries.map((c, k) => (c ? { prop: c, angle: c === "mjolnir" ? 0.4 : c === "bolt" ? 0.5 : 0 } : null)), mood: { thor: "grin", hrungnir: "angry", loki: "smug" }[n] ?? "calm" });
+    const p = K.pose({ crouch: 8, hands: [[-60, -12], [70, -56]], hold: e.carries.map((c, k) => (c ? { prop: c, angle: c === "mjolnir" ? 0.4 : c === "bolt" ? 0.5 : 0 } : null)), mood: { thor: "grin", hrungnir: "angry", loki: "smug", sekhmet: "angry", hathor: "grin", farmer: "angry", brewer: "worried", sif: "grin", sifShorn: "shock", sifGold: "grin", brokk: "angry", sindri: "calm", freyr: "grin", lokiClean: "smug", lokiSewn: "shock" }[n] ?? "calm" });
     who(n, x, 700, s, p); label(e.name, x, 760);
     const k = out.length; who(n, x, 1220, s * 0.6, p);
     for (let q = k; q < out.length; q++) out[q] = out[q].includes("<rect") ? "" : out[q].replace(/(fill|stroke)="(?!none)[^"]*"/g, '$1="#241726"');

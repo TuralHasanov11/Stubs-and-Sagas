@@ -11,10 +11,11 @@ import { World } from "./world";
 import { InkPass, noInkFallback } from "./ink";
 import { LensBlur } from "./lensblur";
 import { GradeEffect, GRADES, GRADE_STRENGTH, gradeFor } from "./grade";
-import { TOTAL, FPS, THUMB, setThumb, dofAt, lightAt, whiteAt } from "./stage";
+import { TOTAL, FPS, THUMB, OPENING, setThumb, setOpening, storyTime, dofAt, lightAt, whiteAt } from "./stage";
 import { Captions } from "./Captions";
 
 export const THOR_TEST_FRAMES = TOTAL;
+export const THOR_OPEN_FRAMES = Math.round((OPENING.len + 3) * FPS);
 
 type PostToggles = { ink: boolean; lens: boolean; pre: boolean; bloom: boolean; grade: boolean; captions: boolean; audio: boolean };
 const toggles = (): PostToggles => ({ ink: true, lens: true, pre: true, bloom: true, grade: true, captions: true, audio: false,
@@ -55,8 +56,8 @@ const Inner: React.FC<{ still?: number }> = ({ still }) => {
     </EffectComposer>
   ), [fx, on]);
   const cam = camera as THREE.PerspectiveCamera;
-  const t = f / FPS;
-  w.update(f, cam, scene, height);
+  const t = storyTime(f / FPS);
+  w.update(t * FPS, cam, scene, height);
   noInkFallback(w.root);
   const d = dofAt(t);
   cam.getWorldDirection(fwd);
@@ -73,12 +74,13 @@ const Inner: React.FC<{ still?: number }> = ({ still }) => {
 };
 
 /** the private test: one canvas, no crossfades (lightning and dust hide the two changes of place) */
-export const ThorTest: React.FC = () => {
+export const ThorTest: React.FC<{ opening?: boolean }> = ({ opening = false }) => {
   setThumb(false);
+  setOpening(opening);
   const f = useCurrentFrame();
   const { width, height } = useVideoConfig();
   const on = useMemo(toggles, []);
-  const white = whiteAt(f / FPS);
+  const white = whiteAt(storyTime(f / FPS));
   return (
     <AbsoluteFill style={{ background: "#141a38" }}>
       <ThreeCanvas width={width} height={height} shadows gl={{ antialias: false, stencil: false, powerPreference: "high-performance", toneMappingExposure: 1.0 }}
@@ -86,15 +88,20 @@ export const ThorTest: React.FC = () => {
         <Inner />
       </ThreeCanvas>
       {white > 0 && <AbsoluteFill style={{ background: "#ffffff", opacity: white }} />}
-      {on.captions ? <Captions /> : null}
+      {on.captions && !opening ? <Captions /> : null}
       {on.audio ? <Audio src={staticFile("thor_test/mix.wav")} /> : null}
     </AbsoluteFill>
   );
 };
 
+/** the opening on its own, then 3 s of the story's beginning. No captions here, because this test's narration has no opening
+ *  line. In a new short the main composition itself calls setOpening(true) and keeps its captions. */
+export const ThorOpenTest: React.FC = () => <ThorTest opening />;
+
 /** the picture under the thumbnail: no captions, no flash; scripts/thumbnail.py adds the words */
 export const ThorTestThumb: React.FC = () => {
   setThumb(true);
+  setOpening(false);
   const { width, height } = useVideoConfig();
   return (
     <AbsoluteFill style={{ background: "#141a38" }}>

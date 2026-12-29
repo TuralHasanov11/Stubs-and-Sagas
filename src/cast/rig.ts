@@ -79,6 +79,8 @@ export type Pose = {
   hold: [Hold, Hold]; mood: Mood; blink: number; look: number; squash: number;
   /** extras a scene can switch on: a hone shard in the head, sweat drops, no head at all */
   shard?: boolean; sweat?: number; headless?: boolean;
+  /** 0..1: how full the belly is (drawn by looks that support it) */
+  belly?: number;
 };
 export const STAND: Pose = {
   lean: 0, crouch: 6, head: 0, lift: 0, spin: 0, feet: [[-26, 0], [26, 0]], toe: [0, 0], knee: [-1, -1],
@@ -100,7 +102,7 @@ export const blend = (a: Pose, b: Pose, u: number): Pose => {
     spin: L1(a.spin, b.spin, u), blink: L1(a.blink, b.blink, u), look: L1(a.look, b.look, u), squash: L1(a.squash, b.squash, u),
     feet: [L2(a.feet[0], b.feet[0], u), L2(a.feet[1], b.feet[1], u)], hands: [L2(a.hands[0], b.hands[0], u), L2(a.hands[1], b.hands[1], u)],
     toe: L2(a.toe, b.toe, u), knee: n.knee, elbow: n.elbow, hold: [mixHold(a.hold[0], b.hold[0], u), mixHold(a.hold[1], b.hold[1], u)],
-    sweat: L1(a.sweat ?? 0, b.sweat ?? 0, u),
+    sweat: L1(a.sweat ?? 0, b.sweat ?? 0, u), belly: L1(a.belly ?? 0, b.belly ?? 0, u),
   };
 };
 
@@ -151,6 +153,9 @@ export const tipAt = (L: Look, props: Record<string, Prop>, p: Pose, i: 0 | 1): 
 };
 /** middle of the head */
 export const headAt = (L: Look, p: Pose): P2 => spun(p, add(bones(L, p).neck, rot([4, -44], p.lean * 0.6 + p.head)));
+
+/** the mouth, for drinking and spitting */
+export const mouthAt = (L: Look, p: Pose): P2 => spun(p, add(bones(L, p).neck, rot([12, -14], p.lean * 0.6 + p.head)));
 
 // ---------------- face ----------------
 type Face = [eye: number | "shut" | "squeeze" | "spiral", brow: number, mouth: string];

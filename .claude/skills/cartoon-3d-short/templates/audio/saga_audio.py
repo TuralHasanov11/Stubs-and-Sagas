@@ -490,8 +490,19 @@ def cues():
     return C
 
 
+def opening_cues(C: list[Cue]):
+    """the opening shows a later story moment early, so that moment's effects are heard early too, cut off where it ends"""
+    a, d = B.get("openFrom"), B.get("openLen")
+    if a is None or d is None:
+        return []
+    early = lambda c: lambda: fades(np.asarray(c.gen(), float)[..., : ns(d - (c.t - a))], 0.0, 0.05)
+    return [Cue(c.t - a, c.name + "_opening", c.desc + " (opening)", early(c), c.naive, c.kind, c.p)
+            for c in C if c.kind == "event" and a <= c.t < a + d - 0.1]
+
+
 def render_sfx(v_ref: float):
     C = cues()
+    C += opening_cues(C)
     out = np.zeros((2, N))
     hall = make_ir(1.2, 11, hf=0.7)
     send = np.zeros((2, N))

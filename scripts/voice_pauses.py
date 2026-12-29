@@ -1,4 +1,5 @@
-# Adds the silent action pauses a script asks for: a segment's "pause" = seconds of silence after that line.
+# Adds the silences a script asks for: the script's "lead" = the second at which the first word is spoken (the opening picture
+# runs in silence before it), and a segment's "pause" = seconds of silence after that line.
 # Silence only: the voice is never sped up, stretched or cut. Order of work:
 #   1. node scripts/voice.mjs ...                                  makes voice.wav
 #   2. caption_video.py align voice.wav script.json raw.json       times every word
@@ -14,7 +15,8 @@ import numpy as np
 
 folder, raw = sys.argv[1], sys.argv[2]
 path = lambda n: os.path.join(folder, n)
-script = json.load(open(path("script.json"), encoding="utf-8"))["segments"]
+source = json.load(open(path("script.json"), encoding="utf-8"))
+script, lead = source["segments"], float(source.get("lead", 0))
 words = json.load(open(raw, encoding="utf-8"))
 words = words["words"] if isinstance(words, dict) else words
 shutil.copyfile(path("voice.wav"), path("voice_raw.wav"))
@@ -23,7 +25,9 @@ with wave.open(path("voice_raw.wav"), "rb") as f:
     if par.sampwidth != 2:
         raise SystemExit("voice.wav must be 16-bit.")
     x = np.frombuffer(f.readframes(par.nframes), np.int16).reshape(-1, par.nchannels)
-sr, out, at = par.framerate, [], 0
+sr, at = par.framerate, 0
+first = min(w["s"] for w in words)
+out = [np.zeros((round(max(0.0, lead - first) * sr), par.nchannels), np.int16)]    # only ever adds silence
 level = np.abs(x.astype(np.int32)).max(1)
 for k, seg in enumerate(script):
     if k + 1 < len(script):
@@ -40,4 +44,4 @@ y = np.concatenate(out)
 with wave.open(path("voice.wav"), "wb") as f:
     f.setparams(par)
     f.writeframes(y.tobytes())
-print(f"voice {len(x) / sr:.2f} s -> {len(y) / sr:.2f} s with pauses")
+print(f"voice {len(x) / sr:.2f} s -> {len(y) / sr:.2f} s with pauses, first word at {max(lead, first):.2f} s")

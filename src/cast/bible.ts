@@ -3,9 +3,17 @@
 // (`never`) and where its attributes come from. Drawn from the myths, not from films, comics or games.
 // To change a design: change it here, render the model sheet (scripts/cast_sheet.mjs), and show the sheet to the user.
 import { INK, P2, Look, Prop, shape, line, tube, dot, ell, clipTo, glow, torso } from "./rig";
+import { EGYPT, EGYPT_PROPS, EgyptName } from "./egyptians";
+import { NORSE, NORSE_PROPS, NorseName } from "./norse";
+export { drawCow } from "./egyptians";
+export { drawFly, drawBoar } from "./norse";
+export type { Fly, Boar } from "./norse";
+export type { Cow } from "./egyptians";
 
 // ---------------- props: drawn at the hand, shaft pointing up at angle 0 ----------------
 export const PROPS: Record<string, Prop> = {
+  ...EGYPT_PROPS,
+  ...NORSE_PROPS,
   mjolnir: {
     tip: [0, -66],
     draw() {
@@ -148,6 +156,18 @@ const loki: Look = {
   },
 };
 
+/** Loki before the dwarf's needle: no scars. For every story that happens before Thor's hammer was made. */
+const lokiClean: Look = { ...loki, beard(m) { m(); } };
+/** Loki with his mouth sewn shut: the thread is drawn instead of a mouth, so he cannot open it in any mood */
+const lokiSewn: Look = {
+  ...loki,
+  beard() {
+    line([[-14, 26], [-4, 23], [8, 27], [20, 23], [31, 26]], INK, 5);
+    for (let i = 0; i < 4; i++) { const x = -8 + i * 11; for (const [col, w] of [[INK, 8], ["#fff1cc", 3.6]] as const) { line([[x - 4, 17], [x + 4, 33]], col, w, false); line([[x + 4, 17], [x - 4, 33]], col, w, false); } }
+    line([[33, 27], [42, 36], [39, 50]], INK, 6.5); line([[33, 27], [42, 36], [39, 50]], "#f3e3bd", 3);
+  },
+};
+
 const zeus: Look = {
   skin: "#e5a878", brow: "#3b2b2e", browW: 9, nose: true, pants: "#e5a878", boot: "#b5791e", sleeve: "#e5a878", hand: "#e5a878", tw: 1.12,
   back() { curls("#3b2b2e", [[-46, 26], [-62, 14], [-60, -10], [-66, -34], [-46, -44], [-30, -66], [0, -62], [28, -66], [50, -40], [48, 10]]); },
@@ -196,7 +216,7 @@ const magni: Look = { // Thor's three-night-old son: his father's hair, a swaddl
   },
 };
 
-export type CastName = "thor" | "hrungnir" | "odin" | "loki" | "zeus" | "poseidon" | "magni";
+export type CastName = "thor" | "hrungnir" | "odin" | "loki" | "zeus" | "poseidon" | "magni" | "lokiClean" | "lokiSewn" | EgyptName | NorseName;
 export const BIBLE: Record<CastName, Entry> = {
   thor: { name: "Thor", look: thor, carries: [null, "mjolnir"], size: 1, keep: "spiky red hair, forked red beard with two gold rings, huge grey belt, iron gloves, blue tunic, short-handled hammer",
     never: "blond, clean-shaven, winged helmet, red cape, scale armour", source: "Prose Edda, Gylfaginning 21 (hammer, girdle of might, iron gloves). The red beard is from later sagas." },
@@ -206,10 +226,14 @@ export const BIBLE: Record<CastName, Entry> = {
     never: "pointed wizard hat, metal eye patch, gold armour", source: "General knowledge; not checked against a source yet." },
   loki: { name: "Loki", look: loki, carries: ["net", null], size: 0.98, keep: "red-brown swept hair with two points, half red and half black tunic, sewn-lip scars, fishing net",
     never: "green and gold, horned helmet", source: "Gylfaginning 33 and Reginsmal (net); the Snaptun stone may show his sewn lips." },
+  lokiClean: { name: "Loki, lips whole", look: lokiClean, carries: [null, "shears"], size: 0.98, keep: "as Loki, without scars: before the dwarf sewed his mouth", never: "green and gold, horned helmet", source: "Skaldskaparmal (the sewing comes at the end of the story of the hammer)." },
+  lokiSewn: { name: "Loki, sewn", look: lokiSewn, carries: [null, null], size: 0.98, keep: "as Loki, five stitches of thick pale thread, loose end", never: "blood", source: "Skaldskaparmal (Brokk sews his lips together)." },
   zeus: { name: "Zeus", look: zeus, carries: ["sceptre", "bolt"], size: 1.05, keep: "dark curly beard with grey streaks, gold laurel, white robe with purple edge, two-ended bolt, eagle sceptre",
     never: "white beard, cloud body", source: "theoi.com (dark beard, bolt, sceptre, eagle)." },
   poseidon: { name: "Poseidon", look: poseidon, carries: [null, "trident"], size: 1.05, keep: "sea-green wavy hair and beard, coral crown, scale kilt, trident", never: "fish tail, Zeus's robe",
     source: "theoi.com (sturdy, dark beard, trident). The coral crown and green hair are our invention." },
   magni: { name: "Magni", look: magni, carries: [null, null], size: 0.62, keep: "Thor's spiky red hair, swaddling cloth with a gold pin, bare feet", never: "beard, hammer, glowing eyes",
     source: "Skaldskaparmal 24 (Thor's son, three nights old). His looks are our invention." },
+  ...EGYPT,
+  ...NORSE,
 };

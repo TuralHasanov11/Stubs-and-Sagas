@@ -9,6 +9,8 @@ if (!src || !out) { console.error("Usage: node scripts/beats.mjs <stage.ts> <bea
 const tmp = path.resolve(path.dirname(out), ".beats.mjs");
 await build({ entryPoints: [src], bundle: true, platform: "node", format: "esm", outfile: tmp, logLevel: "error" });
 const m = await import(pathToFileURL(tmp).href);
-fs.writeFileSync(out, JSON.stringify({ total: m.TOTAL, ...m.BEATS }, null, 1));
+// a video that starts with its opening (OPENING.back > 0) also tells the sound which story seconds are shown early
+const open = m.OPENING?.back > 0 ? { openFrom: m.OPENING.from, openLen: m.OPENING.len } : {};
+fs.writeFileSync(out, JSON.stringify({ total: m.TOTAL, ...m.BEATS, ...open }, null, 1));
 fs.rmSync(tmp);
 console.log(`wrote ${out}: ${m.TOTAL} frames`);
