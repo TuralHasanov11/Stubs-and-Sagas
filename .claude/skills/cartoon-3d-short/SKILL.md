@@ -30,7 +30,7 @@ User rules that apply:
 - Final export 2K vertical: 1440x2560, `--scale 1.3333`.
 - Opus max verifies every check.
 - Save after every step.
-- **Every video opens on the craziest moment of its story** (approved 2026-12-27, see "The opening" below). The picture must make people wonder before a single word is spoken.
+- **Every video opens on the craziest moment of its story** (approved 2026-12-27, see "The opening" below). The picture must be clear even with the sound off. **Voice and captions start at once** (owner's rule, 2026-12-30): the first caption is on screen in the first frame, never after a silent second. **The opening line names its character** (owner's rule, 2027-01-01): "Zeus asked for this.", not "To be fair, he asked for this."
 - Every published video is delivered with a thumbnail (see step 13), and with 3 titles and a description in four languages (see step 14).
 - "Just do it" once the script is approved.
 
@@ -92,8 +92,7 @@ moment, and then goes back to explain how it came to that.
 
 | Time | What happens |
 |---|---|
-| 0-1.5 s | The craziest moment, already moving in the first frame. Sound effects, no voice, no caption |
-| 1.5-4 s | The narrator says ONE short line about it ("Thor is losing to a leg."). It adds what the picture cannot say, or makes it funnier; it never describes the picture |
+| 0-3 s | The craziest moment, already moving in the first frame, with its sound effects. The narrator starts at once with ONE short line about it that starts with the character's name ("Thor is losing to a leg."), so the first caption, on screen from the first frame, is that name. The line adds what the picture cannot say, or makes it funnier; it never describes the picture |
 | about 3-4.5 s | Hard cut before the outcome is visible, back to the beginning of the story |
 | later | The story reaches that moment again, from another camera, and now we see how it ends |
 
@@ -103,11 +102,23 @@ moment, and then goes back to explain how it came to that.
   sight. A god standing, talking or posing is never an opening; neither is a landscape.
 - It must really happen in the myth or the history, at the place in the story where we return to it.
 - It must not give away the ending or the last joke. Thor under the giant's leg: yes. The baby who lifts it: no.
-- Put the chosen moment, the other two and the reason in `SCRIPT.md`, and show them with the script when you ask for approval.
+- Put the chosen moment, its opening line, the other two and the reason in `SCRIPT.md`, and show them with the script when you ask for approval.
+
+**Writing the line: the name comes first**
+- Shape: [name] + [what is strange]. "Zeus asked for this." "Thor is losing to a leg." Captions show one word at a time, so only a
+  name at the very start is on screen in the first second. At most one short word may stand before it ("Poor Zeus", "The Minotaur").
+- Name the figure the opening moment is about. With two figures, start with the one more people know.
+- Use the name people know, as written in `src/cast/` and the story. If history left no name, use what they were: "Seventy-four
+  soldiers ...".
+- If a draft starts with "he", "she", "they", "somebody", "this is" or a run-up such as "To be fair" or "Believe it or not", put the
+  name in that place and cut the run-up.
+- The voice must say the name correctly here above all: give segment 1 a `say` spelling when the name needs one. The caption keeps the
+  normal spelling from `text`.
 
 **Making it**
-- Script: the opening line is segment 1. Add `"lead": 1.5` at the top level of `voice/script.json` (next to `segments`): the
-  second at which the first word is spoken. `voice_pauses.py` adds that silence. Segment 1 gets a `pause` of about 0.4.
+- Script: the opening line is segment 1 and starts with the name. Do not add a `lead` to `voice/script.json`: without it `voice_pauses.py` cuts the silence
+  before the first word to 0.1 s, so the voice starts at once. (`lead` = seconds of silence before the first word; only if the owner
+  asks for it.) Segment 1 gets a `pause` of about 0.4-1.0, so the picture has a moment alone after the line.
 - Segment 2 starts the story. A short bridge is fine ("It started with a horse race."), "let me explain" is not.
 - Picture: `OPENING` in `stage.ts` (example in `thor_test`). It shows the real story moment early (`from`, `len`) through its own
   camera (`cam`), so nothing is animated twice. Set `back: OPENING.len`, call `setOpening(true)` in the main composition, and
@@ -120,8 +131,8 @@ moment, and then goes back to explain how it came to that.
 - When the story gets back there, do not repeat the opening line. Go on to the outcome.
 
 **Checking it** (before the rest is animated, and again on the final video):
-- Render the opening as a moving test and run `py -3.12 scripts/opening_check.py <video> out/<name>/opening/sheet.jpg --words src/videos/<name>/timing.ts`.
-  It must print `PASS`.
+- Render the opening as a moving test and run `py -3.12 scripts/opening_check.py <video> out/<name>/opening/sheet.jpg --words src/videos/<name>/timing.ts --name "Zeus"`
+  with the name from the opening line. It must print `PASS`; `name` in its answer means the name is missing or comes after 0.6 s: rewrite the line.
 - Then look at the sheet as a stranger would and write one sentence: who is there, and what is strange? If that sentence
   needs the script, change the camera, the pose or the moment.
 
@@ -129,7 +140,7 @@ moment, and then goes back to explain how it came to that.
 1. **Topic and facts.** Pick one surprising true story with a physical cause and effect (it should be visual), plus a simple everyday analogy that explains it.
    - Write the facts with their source at the top of `SCRIPT.md`.
 2. **Script** (natural speaking pace; length set by the story, under 3 minutes). Beat formula from the bridge short:
-   - **Hook:** the opening described above: the craziest moment as a picture, then one short line about it. Pick the moment before you write the rest.
+   - **Hook:** the opening described above: the craziest moment as a picture, with one short line about it that starts with the character's name. Pick the moment before you write the rest.
    - **Setting:** year, place, pride.
    - **Action:** escalation over three or four beats, each a little bigger.
    - **Snap:** the moment it breaks. Usually this is where the opening's moment comes back, this time with its outcome.
@@ -148,7 +159,7 @@ moment, and then goes back to explain how it came to that.
    - Treat the generated transcript and timings as a draft: the helper warns if the transcript differs from the requested speech, but always hand-check pronunciation and every word boundary before animating.
    - Recording your own voice and aligning it with another speech-to-text tool remains supported. Put audio and timings in the project folder, e.g. `~/bridge-short/voice/`.
    - **Caption timings:** once the voice is final, run `python scripts/caption_video.py align voice/voice.wav voice/script.json src/videos/<name>/timing.ts`. It finds every script word in the sound itself, so it is more exact than Whisper's words.json and keeps the script's spelling of names. Use these times for the animation too. It needs the same Python as voice cloning (torch, torchaudio, numpy, Pillow); set `TORCH_HOME` to a drive with space (360 MB model, first run only).
-   - **Silences** (always: every script has a `lead`, most have `pause` values): align the new voice to `raw.json`, run `py -3.12 scripts/voice_pauses.py out/<name>/voice out/<name>/voice/raw.json`, then align the new voice.wav to `timing.ts`. It adds silence only.
+   - **Silences** (always run this step: it also makes the voice start at once): align the new voice to `raw.json`, run `py -3.12 scripts/voice_pauses.py out/<name>/voice out/<name>/voice/raw.json`, then align the new voice.wav to `timing.ts`. It adds silence between lines and trims the silence before the first word; the voice itself is never changed.
    - A sentence marked `LISTEN` in its table is probably not spoken as written: listen and fix it before going on.
    - Everything is timed to that file. It must come from the exact voice.wav that goes into the mix. If the voice is edited after alignment (trimmed, re-cut), run the alignment again on the edited file; old timings drift and the captions and shots go out of sync.
    - Keep the voice at its natural speed. Never apply a tempo change (no rubberband/atempo speed-up).
@@ -177,7 +188,7 @@ moment, and then goes back to explain how it came to that.
    - Font: `public/prometheus/caption.ttf` (Arial Black). If `public/` is copied to another machine or a cloud workspace, the font must go with it.
    - Source: `timing.ts`, made from the final voice in step 3. Show the words exactly as spoken in the script, with the script's spelling and capitals.
    - Style, from the reference frames: one word at a time, white (#FFFFFF), bold heavy sans-serif, thin black outline, no box or shadow, centred horizontally, text centre at about 70 % of the frame height, letters about 3.5 % of the frame height tall. The reference measures the caption at rows 662-694 of 960 and 874-934 of 1280.
-   - Timing: each word appears on its start frame and stays until the next word starts (hard swap, no fade, no pop animation). Hold the last word until the voice ends. In a silent action pause the word leaves the screen about 0.5 s after it was said (already in the example's `Captions.tsx`).
+   - Timing: the first caption, the character's name, is on screen from frame 0. Every other word appears on its start frame and stays until the next word starts (hard swap, no fade, no pop animation). Hold the last word until the voice ends. In a silent action pause the word leaves the screen about 0.5 s after it was said (already in the example's `Captions.tsx`).
    - Words shorter than 6 frames (0.2 s), usually "a", "of", "to", "the": join them with the next word, so 2-3 words show together. Never show more than 3 words at once.
    - Keep punctuation off, except apostrophes and question marks.
    - Every pixel size scales with output height / 1920, like the post effects.
@@ -192,7 +203,7 @@ moment, and then goes back to explain how it came to that.
     - By hand: `npx remotion render src/index.ts <Comp> out/<name>/video.mp4 --codec h264 --crf 16 --scale 1.3333`, then mux with `-map 0:v:0 -map 1:a:0` (Remotion writes a silent audio track).
     - QA: `python scripts/short_qa.py final.mp4 out/<name>/qa shots.json` checks every frame for black, white, frozen and pop frames, plus loudness and sheets.
     - **Motion check (required, before the outro):** `py -3.12 scripts/motion_qa.py final.mp4`. Targets: almost still under 20 %, camera moving over 45 %, separate movement over 55 %. On `LOOK AGAIN`, fix the still spans it lists; if a calm moment is on purpose, say so in the delivery message.
-    - **Opening check (required, before the outro):** `py -3.12 scripts/opening_check.py final.mp4 out/<name>/opening/sheet.jpg --words src/videos/<name>/timing.ts` must print `PASS`, and the sheet must be clear without words.
+    - **Opening check (required, before the outro):** `py -3.12 scripts/opening_check.py final.mp4 out/<name>/opening/sheet.jpg --words src/videos/<name>/timing.ts --name "<name in the opening line>"` must print `PASS`, and the sheet must be clear without words. Without `--name` the name is not checked, and the opening check does not count as done.
     - Look at the whole video as contact sheets, 4 frames per second: no empty frames, covered faces, figures cut by the edge, or hits that miss.
     - **Caption gate (required, also for cloud renders):** `python scripts/caption_video.py check final.mp4 voice/script.json`. It looks for every caption on screen and must print `PASS`. If it prints `FAIL`, the video is not finished.
     - **Rescue without a 3D re-render:** `python scripts/caption_video.py burn final.mp4 voice/script.json final_captioned.mp4` times the words from the video's own sound, draws the same captions onto it, copies the sound untouched and runs the gate. Use it only on a video that has no captions yet, or they will be doubled.

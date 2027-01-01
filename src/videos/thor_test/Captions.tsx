@@ -22,6 +22,8 @@ export const GROUPS: Group[] = (() => {
     const short = (next ? next.a : w.e) - w.a < 6;
     if (!(short && next && cur.text.length < 3)) { out.push({ text: cur.text.join(" "), a: cur.a, b: w.e + 14 }); cur = null; }
   }
+  // voice and captions start at once: the first caption is already on screen in the first frame
+  if (out.length && out[0].a <= FPS * 0.5) out[0].a = 0;
   const end = Math.round(VOICE_END * FPS);
   // a word holds until the next one, but leaves the screen ~0.5 s after it was said: silent action has no stale caption
   out.forEach((g, i) => (g.b = Math.min(g.b, i + 1 < out.length ? out[i + 1].a : end)));

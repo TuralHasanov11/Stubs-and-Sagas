@@ -12,6 +12,7 @@ Private study only. Videos: vids/ (720p, original EN audio), transcripts: tx/, p
 ## Script formula (20/20 follow it)
 1. **Hook = paradox stated as fact, sentence 1, no setup.** A person did something that sounds dumb/impossible with stakes,
    or "If you X, you'd Y", or "X is illegal, yet ...". ~10-16 words.
+   (OUR RULE: one short line that starts with the character's name, "Zeus asked for this."; see SKILL.md, "The opening".)
 2. **Setting in 1-2 lines**, present tense, concrete details (time of day, a named everyman, numbers).
 3. **Escalation, 3-6 beats**: others laugh / doubt / mock (short in-character dialogue lines), stakes climb.
    1-2 exaggeration jokes per video (claim vs reality, "so slow X, and X was ...").

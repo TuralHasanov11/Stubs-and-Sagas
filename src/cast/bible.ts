@@ -5,15 +5,24 @@
 import { INK, P2, Look, Prop, shape, line, tube, dot, ell, clipTo, glow, torso } from "./rig";
 import { EGYPT, EGYPT_PROPS, EgyptName } from "./egyptians";
 import { NORSE, NORSE_PROPS, NorseName } from "./norse";
+import { WEDDING, WEDDING_PROPS, WeddingName, bride, maid, feathered } from "./wedding";
+import { FENRIR, FenrirName } from "./fenrir";
+import { GREEKS, GREEK_PROPS, GreekName, cracked, bandaged } from "./greeks";
 export { drawCow } from "./egyptians";
 export { drawFly, drawBoar } from "./norse";
 export type { Fly, Boar } from "./norse";
 export type { Cow } from "./egyptians";
+export { drawBeast, BEASTS } from "./wedding";
+export type { Beast } from "./wedding";
+export { drawWolf, wolfMouth, WOLF, WOLVES, drawCritter, CRITTERS, chain } from "./fenrir";
+export type { Wolf, WolfMood, Fetter, Critter } from "./fenrir";
 
 // ---------------- props: drawn at the hand, shaft pointing up at angle 0 ----------------
 export const PROPS: Record<string, Prop> = {
   ...EGYPT_PROPS,
   ...NORSE_PROPS,
+  ...WEDDING_PROPS,
+  ...GREEK_PROPS,
   mjolnir: {
     tip: [0, -66],
     draw() {
@@ -179,10 +188,12 @@ const zeus: Look = {
     shape([[-44, 6], [-46, 30], [-34, 52], [-22, 62], [-10, 58], [2, 72], [14, 58], [28, 62], [40, 46], [48, 24], [44, 4], [28, 18], [6, 12], [-20, 18]], "#3b2b2e");
     m(); line([[-20, 19], [4, 13], [30, 18]], "#5a4448", 8); line([[-22, 34], [-16, 48]], "#8d8490", 4); line([[26, 36], [22, 48]], "#8d8490", 4);
   },
-  body() {
+  body(p) {
     shape(torso(1.12), "#e5a878"); line([[-20, -66], [-6, -60], [4, -66]], INK, 3.5); line([[14, -66], [24, -60], [32, -68]], INK, 3.5);
     shape([[-48, -90], [-30, -112], [-8, -106], [30, -52], [48, -30], [54, 58], [26, 46], [4, 62], [-22, 48], [-52, 60], [-48, -20], [8, -24], [-22, -66]], "#f7f3ea", { sm: false });
     line([[-40, -94], [-6, -54], [38, -24]], "#7b3fa0", 7, false); line([[-50, 52], [-22, 40], [4, 54], [26, 38], [52, 50]], "#7b3fa0", 7, false);
+    const b = p.belly ?? 0; // after he has swallowed Metis
+    if (b > 0.05) { ell(6, -24, 40 + 24 * b, 32 + 18 * b, "#f7f3ea", 5); line([[-30 - 18 * b, -40], [6, -16 + 8 * b], [44 + 18 * b, -38]], "#7b3fa0", 7); line([[20, -42 - 8 * b], [32 + 8 * b, -34 - 4 * b]], "#ffffff", 5); }
   },
 };
 
@@ -216,7 +227,7 @@ const magni: Look = { // Thor's three-night-old son: his father's hair, a swaddl
   },
 };
 
-export type CastName = "thor" | "hrungnir" | "odin" | "loki" | "zeus" | "poseidon" | "magni" | "lokiClean" | "lokiSewn" | EgyptName | NorseName;
+export type CastName = "thor" | "hrungnir" | "odin" | "loki" | "zeus" | "poseidon" | "magni" | "lokiClean" | "lokiSewn" | "lokiFeather" | "lokiMaid" | "thorBride" | "thorBrideUp" | EgyptName | NorseName | WeddingName | FenrirName | GreekName | "zeusCracked" | "zeusBandaged";
 export const BIBLE: Record<CastName, Entry> = {
   thor: { name: "Thor", look: thor, carries: [null, "mjolnir"], size: 1, keep: "spiky red hair, forked red beard with two gold rings, huge grey belt, iron gloves, blue tunic, short-handled hammer",
     never: "blond, clean-shaven, winged helmet, red cape, scale armour", source: "Prose Edda, Gylfaginning 21 (hammer, girdle of might, iron gloves). The red beard is from later sagas." },
@@ -234,6 +245,15 @@ export const BIBLE: Record<CastName, Entry> = {
     source: "theoi.com (sturdy, dark beard, trident). The coral crown and green hair are our invention." },
   magni: { name: "Magni", look: magni, carries: [null, null], size: 0.62, keep: "Thor's spiky red hair, swaddling cloth with a gold pin, bare feet", never: "beard, hammer, glowing eyes",
     source: "Skaldskaparmal 24 (Thor's son, three nights old). His looks are our invention." },
+  lokiFeather: { name: "Loki, feather cloak", look: feathered(loki), carries: [null, null], size: 0.98, keep: "as Loki with his scars, Freyja's cloak of falcon feathers", never: "green and gold, horned helmet", source: "Thrymskvitha 3-8 (he borrows the feather-dress and flies)." },
+  lokiMaid: { name: "Loki, the maid", look: maid(loki), carries: [null, "jug"], size: 0.98, keep: "white kerchief with his two hair points sticking out, scars, red dress, white apron", never: "make-up jokes, padding", source: "Thrymskvitha 20 (he goes along as the bride's maid-servant). The clothes are ours." },
+  thorBride: { name: "Thor, the bride", look: bride(thor, 1), carries: [null, null], size: 1, keep: "red beard under a sheer veil, iron gloves, flowered red cap, cream dress to the knees, keys, two brooches, Freyja's neck-ring", never: "make-up, padding, high heels", source: "Thrymskvitha 15-19 (veil, necklace, rattling keys, dress to the knees, gems, cap)." },
+  thorBrideUp: { name: "Thor, veil lifted", look: bride(thor, 0), carries: [null, null], size: 1, keep: "as the bride, veil thrown back, burning eyes", never: "make-up, padding, high heels", source: "Thrymskvitha 27 (the terrible eyes)." },
   ...EGYPT,
   ...NORSE,
+  ...WEDDING,
+  ...FENRIR,
+  ...GREEKS,
+  zeusCracked: { name: "Zeus, split", look: cracked(zeus), carries: [null, null], size: 1.05, keep: "as Zeus, a crack of golden light in the head", never: "blood, a wound", source: "Pindar, Olympian 7; Apollodorus 1.3.6 (the axe). The light is our way to show it without blood." },
+  zeusBandaged: { name: "Zeus, bandaged", look: bandaged(zeus), carries: [null, null], size: 1.05, keep: "as Zeus, a linen bandage round the head", never: "blood", source: "Our joke; no source mentions a bandage." },
 };

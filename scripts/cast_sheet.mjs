@@ -44,7 +44,17 @@ const who = (name, x, y, s, p, flip = false) => {
 };
 const label = (t, x, y, size = 24, weight = "bold ") => { ctx.fillStyle = "#241726"; ctx.font = `${weight}${size}px Arial`; ctx.textAlign = "center"; ctx.fillText(t, x, y); };
 const back = (w, h) => { W = w; H = h; ctx.fillStyle = "#e9e2d3"; ctx.fillRect(0, 0, w, h); };
-if (kind === "cast") {
+if (kind === "wolves") { // true sizes side by side: node scripts/cast_sheet.mjs wolves out.png
+  back(2400, 1180); ctx.fillStyle = "#cfc4ae"; ctx.fillRect(40, 1040, 2320, 5);
+  const wolf = (k, x, s) => { ctx.save(); ctx.translate(x, 1040); ctx.scale(s, s); K.drawWolf(ctx, light, { ...K.WOLF, ...k }); ctx.restore(); };
+  wolf({ age: 0, mood: "happy", tail: 0.8 }, 170, 0.8); who("tyr", 480, 1040, 1.04, K.pose({ crouch: 8, hands: [[-60, -12], [66, -30]] })); wolf({ age: 1, mood: "wary", tail: 0.2 }, 870, 1.35); wolf({ age: 2, mood: "angry" }, 1640, 2.4);
+  [["puppy", 180], ["Tyr", 480], ["growing", 870], ["giant", 1640]].forEach(([t, x]) => label(t, x, 1100, 30));
+} else if (kind === "pledge") { // the hand between the teeth: node scripts/cast_sheet.mjs pledge out.png
+  back(1500, 1000); ctx.fillStyle = "#cfc4ae"; ctx.fillRect(40, 900, 1420, 5);
+  const k = { ...K.WOLF, age: 2, mood: "wary", crouch: 0.75, jaw: 0.62, head: 0.1, tail: -0.2, fetter: "ribbon" }, s = 2.1, wx = 1010, m = K.wolfMouth(k, 0.72), mx = wx - m[0] * s, my = 900 + m[1] * s, tx = mx - 122;
+  const wolf = (part) => { ctx.save(); ctx.translate(wx, 900); ctx.scale(-s, s); K.drawWolf(ctx, -light, { ...k, part }); ctx.restore(); };
+  wolf("back"); who("tyr", tx, 900, 1.04, K.pose({ crouch: 6, lean: 0.02, head: -0.05, mood: "calm", look: 1, hands: [[-56, -14], [(mx - tx) / 1.04, (my - 900) / 1.04 + 130]], elbow: [1, 1] })); wolf("front");
+} else if (kind === "cast") {
   const names = only ? only.split(",") : Object.keys(K.BIBLE), step = 380;
   back(names.length * step + 40 + (names.includes("cow") ? 300 : names.includes("boar") ? 60 : 0), 1280);
   names.forEach((n, i) => {
@@ -57,8 +67,21 @@ if (kind === "cast") {
       for (const [y, s] of n === "boar" ? [[700, 0.95], [1220, 0.6]] : [[560, 1.5], [1120, 0.9]]) { const k = out.length; ctx.save(); ctx.translate(x, y); ctx.scale(s, s); draw(); ctx.restore(); if (y > 1000) for (let q = k; q < out.length; q++) out[q] = /<rect|<g/.test(out[q]) ? "" : out[q].replace(/(fill|stroke)="(?!none)[^"]*"/g, '$1="#241726"'); }
       label(n === "boar" ? "The golden boar" : "Loki as a fly", x, 760); return;
     }
+    if (n.startsWith("prop:")) { // props:  cast out.png prop:ox,prop:salmon
+      const x = 210 + i * step; ctx.save(); ctx.translate(x - 20, 620); ctx.scale(1.15, 1.15); K.useContext2D(ctx, light); K.PROPS[n.slice(5)].draw(); ctx.restore(); label(n.slice(5), x, 760); return;
+    }
+    if (K.WOLVES[n] || K.CRITTERS[n]) { // Fenrir and the animals of the ribbon
+      const w = K.WOLVES[n], e = w ?? K.CRITTERS[n], x = 170 + i * step, z = w ? e.s * 0.8 : e.s;
+      for (const [y, s] of [[700, z], [1220, z * 0.6]]) { const k = out.length; ctx.save(); ctx.translate(x, y); ctx.scale(s, s); (w ? K.drawWolf : K.drawCritter)(ctx, light, e.k); ctx.restore(); if (y > 1000) for (let q = k; q < out.length; q++) out[q] = /<rect|<g/.test(out[q]) ? "" : out[q].replace(/(fill|stroke)="(?!none)[^"]*"/g, '$1="#241726"'); }
+      label(e.name, x + 20, 760); return;
+    }
+    if (K.BEASTS[n]) {
+      const x = 180 + i * step;
+      for (const [y, s] of [[700, 0.95], [1220, 0.6]]) { const k = out.length; ctx.save(); ctx.translate(x, y); ctx.scale(s, s); K.drawBeast(ctx, light, { step: 0.06, blink: 0, kind: n }); ctx.restore(); if (y > 1000) for (let q = k; q < out.length; q++) out[q] = /<rect|<g/.test(out[q]) ? "" : out[q].replace(/(fill|stroke)="(?!none)[^"]*"/g, '$1="#241726"'); }
+      label(K.BEASTS[n], x + 20, 760); return;
+    }
     const e = K.BIBLE[n], x = 210 + i * step, s = 1.25 * Math.min(e.size, 1.35);
-    const p = K.pose({ crouch: 8, hands: [[-60, -12], [70, -56]], hold: e.carries.map((c, k) => (c ? { prop: c, angle: c === "mjolnir" ? 0.4 : c === "bolt" ? 0.5 : 0 } : null)), mood: { thor: "grin", hrungnir: "angry", loki: "smug", sekhmet: "angry", hathor: "grin", farmer: "angry", brewer: "worried", sif: "grin", sifShorn: "shock", sifGold: "grin", brokk: "angry", sindri: "calm", freyr: "grin", lokiClean: "smug", lokiSewn: "shock" }[n] ?? "calm" });
+    const p = K.pose({ crouch: 8, hands: [[-60, -12], [70, -56]], hold: e.carries.map((c, k) => (c ? { prop: c, angle: c === "mjolnir" ? 0.4 : c === "bolt" ? 0.5 : c === "axe" ? 0.75 : 0 } : null)), mood: { thor: "grin", hrungnir: "angry", loki: "smug", sekhmet: "angry", hathor: "grin", farmer: "angry", brewer: "worried", sif: "grin", sifShorn: "shock", sifGold: "grin", brokk: "angry", sindri: "calm", freyr: "grin", lokiClean: "smug", lokiSewn: "shock", freyja: "grin", freyjaBurst: "roar", heimdall: "calm", thrym: "grin", giantRed: "grin", giantBald: "shock", thorBride: "angry", thorBrideUp: "roar", lokiMaid: "smug", lokiFeather: "smug", tyr: "calm", tyrOne: "calm", bearded: "grin", metis: "calm", hephaestus: "worried", athena: "roar", cronus: "angry", zeusCracked: "pain", zeusBandaged: "grin" }[n] ?? "calm" });
     who(n, x, 700, s, p); label(e.name, x, 760);
     const k = out.length; who(n, x, 1220, s * 0.6, p);
     for (let q = k; q < out.length; q++) out[q] = out[q].includes("<rect") ? "" : out[q].replace(/(fill|stroke)="(?!none)[^"]*"/g, '$1="#241726"');

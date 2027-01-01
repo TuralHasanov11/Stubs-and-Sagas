@@ -8,6 +8,9 @@ import { DeucalionShort, DEUCALION_FRAMES } from "./videos/deucalion/Deucalion";
 import { EgyptShort, EGYPT_FRAMES } from "./videos/egypt/Egypt";
 import { SekhmetShort, SekhmetThumb, SEKHMET_FRAMES } from "./videos/sekhmet/Sekhmet";
 import { HammerShort, HammerThumb, HAMMER_FRAMES } from "./videos/hammer/Hammer";
+import { BrideShort, BrideThumb, BRIDE_FRAMES } from "./videos/bride/Bride";
+import { FenrirShort, FenrirThumb, FENRIR_FRAMES } from "./videos/fenrir/Fenrir";
+import { AthenaShort, AthenaThumb, ATHENA_FRAMES } from "./videos/athena/Athena";
 
 const Root: React.FC = () => React.createElement(
   React.Fragment,
@@ -86,6 +89,18 @@ const Root: React.FC = () => React.createElement(
   React.createElement(Composition, { id: "Hammer", component: HammerShort, durationInFrames: HAMMER_FRAMES, fps: 30, width: 1080, height: 1920 }),
   React.createElement(Composition, { id: "Hammer2K", component: HammerShort, durationInFrames: HAMMER_FRAMES, fps: 30, width: 1440, height: 2560 }),
   React.createElement(Composition, { id: "HammerThumb", component: HammerThumb, durationInFrames: 1, fps: 30, width: 1080, height: 1920 }),
+  // Thor as a bride: Bride for checks, Bride2K for delivery, BrideThumb for the thumbnail
+  React.createElement(Composition, { id: "Bride", component: BrideShort, durationInFrames: BRIDE_FRAMES, fps: 30, width: 1080, height: 1920 }),
+  React.createElement(Composition, { id: "Bride2K", component: BrideShort, durationInFrames: BRIDE_FRAMES, fps: 30, width: 1440, height: 2560 }),
+  React.createElement(Composition, { id: "BrideThumb", component: BrideThumb, durationInFrames: 1, fps: 30, width: 1080, height: 1920 }),
+  // Fenrir and the ribbon: Fenrir for checks, Fenrir2K for delivery, FenrirThumb for the thumbnail
+  React.createElement(Composition, { id: "Fenrir", component: FenrirShort, durationInFrames: FENRIR_FRAMES, fps: 30, width: 1080, height: 1920 }),
+  React.createElement(Composition, { id: "Fenrir2K", component: FenrirShort, durationInFrames: FENRIR_FRAMES, fps: 30, width: 1440, height: 2560 }),
+  React.createElement(Composition, { id: "FenrirThumb", component: FenrirThumb, durationInFrames: 1, fps: 30, width: 1080, height: 1920 }),
+  // The birth of Athena: Athena for checks, Athena2K for delivery, AthenaThumb for the thumbnail
+  React.createElement(Composition, { id: "Athena", component: AthenaShort, durationInFrames: ATHENA_FRAMES, fps: 30, width: 1080, height: 1920 }),
+  React.createElement(Composition, { id: "Athena2K", component: AthenaShort, durationInFrames: ATHENA_FRAMES, fps: 30, width: 1440, height: 2560 }),
+  React.createElement(Composition, { id: "AthenaThumb", component: AthenaThumb, durationInFrames: 1, fps: 30, width: 1080, height: 1920 }),
   // Pandora: 1080x1920 for stills; PandoraShort2K is the 1440x2560 delivery size (--scale 1.3333 gives 2559.94 px, which the encoder refuses)
   React.createElement(Composition, {
     id: "PandoraShort",

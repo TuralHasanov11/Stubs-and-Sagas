@@ -117,6 +117,8 @@ export type Look = {
   pants: string; boot: string; sleeve: string; hand: string; handR?: number; cuff?: string;
   /** torso width, limb thickness and limb length factors */
   tw: number; limb?: number; long?: number;
+  /** this arm ends in an empty sleeve, tied in a knot (Tyr after the wolf) */
+  noHand?: 0 | 1;
   /** a head outline of its own (stone block, moon...); round otherwise */
   headPts?: P2[]; chunky?: boolean;
   cape?: (p: Pose) => void; back: () => void; top: () => void; beard: (mouth: () => void) => void; body: (p: Pose) => void; extra?: () => void;
@@ -233,6 +235,12 @@ export const drawWho = (L: Look, props: Record<string, Prop>, p: Pose) => {
   });
   const arm = (i: 0 | 1) => {
     const [e, h] = b.arm[i], hd = p.hold[i];
+    if (L.noHand === i) {
+      const m: P2 = [e[0] + (h[0] - e[0]) * 0.5, e[1] + (h[1] - e[1]) * 0.5], a = Math.atan2(h[1] - e[1], h[0] - e[0]);
+      tube([b.sh[i], e, m], L.sleeve, lw - 1, 3.5, false);
+      c.save(); c.translate(...m); c.rotate(a); shape([[-3, -8], [20, -13], [15, 0], [20, 13], [-3, 8]], L.sleeve, { sm: false, w: 4 }); tube([[0, -9], [0, 9]], "#fbf6ea", 6, 3, false); c.restore();
+      return;
+    }
     tube([b.sh[i], e, h], L.sleeve, lw - 1, 3.5, false);
     if (hd) { c.save(); c.translate(...h); c.rotate(hd.angle); if (hd.scale) c.scale(hd.scale, hd.scale); props[hd.prop].draw(); c.restore(); }
     dot(...h, L.handR ?? 8, L.hand, 4);

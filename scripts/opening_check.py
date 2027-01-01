@@ -1,12 +1,13 @@
-# Opening check for a short: do the first seconds work as pictures, before a single word is spoken?
+# Opening check for a short: does the first moment grab at once, with picture, sound, voice and caption together?
 #
-#   py -3.12 scripts/opening_check.py <video.mp4> <sheet.jpg> [--words raw.json|timing.ts]
+#   py -3.12 scripts/opening_check.py <video.mp4> <sheet.jpg> [--words raw.json|timing.ts --name "Zeus"]
 #
 # Measures the first seconds and prints PASS or LOOK AGAIN:
 #   picture   the very first frame is a real picture (not black, white or empty)
 #   moving    something already moves in the first half second
 #   sound     effects can be heard from the first half second (skipped when the file has no sound)
-#   silence   with --words: the first word comes 1.0-2.0 s in, so the picture speaks first
+#   voice     with --words: the first word is spoken within 0.4 s, so voice and captions start at once (owner's rule, 2026-12-30)
+#   name      with --name: the character's name is spoken and captioned by 0.6 s, so it is read in the first second (owner's rule, 2027-01-01)
 # It also writes a sheet of the first 3 seconds at phone size. The script cannot judge whether the strange part is clear:
 # somebody has to look at the sheet and say, without reading the script, what is happening and why it is odd.
 from __future__ import annotations
@@ -23,7 +24,8 @@ from PIL import Image, ImageDraw
 
 FPS, W, H, SECONDS, SR = 30, 360, 640, 3, 16000
 SHEET_AT = (0.0, 0.3, 0.7, 1.2, 1.9, 2.9)
-FIRST_WORD = (1.0, 2.0)
+FIRST_WORD = 0.4
+NAME_BY = 0.6
 
 
 def pictures(video: str):
@@ -45,19 +47,39 @@ def loudness(video: str):
     return 20 * float(np.log10(max(1e-6, float(np.sqrt(np.mean(x**2)))))) if len(x) else -120.0
 
 
-def first_word(path: str) -> float:
+def word_times(path: str) -> list[dict]:
     text = Path(path).read_text(encoding="utf-8")
     rows = [json.loads(m) for m in re.findall(r"^\s*(\{.*\}),?\s*$", text, re.M)] if path.endswith(".ts") else json.loads(text)
     rows = rows["words"] if isinstance(rows, dict) else rows
-    return min(float(w["s"]) for w in rows)
+    return sorted(rows, key=lambda w: float(w["s"]))
+
+
+def plain(word: str) -> str:
+    """Lower case, letters and digits only, without a possessive ending, so that "Zeus's" and "Zeus," both match "Zeus"."""
+    return re.sub(r"[\W_]+", "", re.sub(r"['\u2019]s?\W*$", "", word.casefold()))
+
+
+def name_time(words: list[dict], name: str) -> float | None:
+    """Start of the first place where the whole name is said, or None."""
+    want = [p for p in map(plain, name.split()) if p]
+    said = [(p, float(w["s"])) for w in words if (p := plain(w["w"]))]
+    for i in range(len(said) - len(want) + 1):
+        if [p for p, _ in said[i:i + len(want)]] == want:
+            return said[i][1]
+    return None
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Do the first seconds work as pictures?")
+    ap = argparse.ArgumentParser(description="Does the first moment grab at once?")
     ap.add_argument("video")
     ap.add_argument("sheet")
     ap.add_argument("--words", help="word times: raw.json or timing.ts")
+    ap.add_argument("--name", help="the character named in the opening line; needs --words")
     a = ap.parse_args()
+    if a.name is not None and not a.words:
+        ap.error("--name needs --words")
+    if a.name is not None and not any(map(plain, a.name.split())):
+        ap.error("--name is empty")
     f = pictures(a.video)
     if len(f) < FPS:
         raise SystemExit("The video is shorter than one second: nothing to check.")
@@ -75,10 +97,18 @@ def main():
     line = f"OPENING first frame light {light:.2f}, contrast {contrast:.2f}; movement {move:.4f}; "
     line += "no sound track" if level is None else f"sound {level:.0f} dB"
     if a.words:
-        s = first_word(a.words)
+        words = word_times(a.words)
+        s = float(words[0]["s"])
         line += f"; first word at {s:.2f} s"
-        if not FIRST_WORD[0] <= s <= FIRST_WORD[1]:
-            bad.append("silence")
+        if s > FIRST_WORD:
+            bad.append("voice starts too late")
+        if a.name is None:
+            line += "; NAME NOT CHECKED (add --name)"
+        else:
+            at = name_time(words, a.name)
+            line += f'; name "{a.name}" ' + ("never said" if at is None else f"at {at:.2f} s")
+            if at is None or at > NAME_BY:
+                bad.append("name")
     print(line)
     print("PASS" if not bad else "LOOK AGAIN: " + ", ".join(bad))
     shots = [min(len(f) - 1, round(t * FPS)) for t in SHEET_AT]
